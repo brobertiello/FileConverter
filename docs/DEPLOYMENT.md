@@ -39,6 +39,10 @@ Repository secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`. GitHub creat
 `production` and `staging` environments on first use; add required reviewers there later if
 production deploys should need a click.
 
+The `build` and `deploy` jobs are switched off until the repository variable `DEPLOY_ENABLED`
+(Settings → Secrets and variables → Actions → Variables) is `true`. Until then, pushes to `main`
+and `staging` only run `check` and `e2e`, so the repo stays green before the droplet is ready.
+
 ## One-time droplet setup
 
 Everything below is idempotent and independent of the old site's setup. Skip steps that already hold.
@@ -76,7 +80,8 @@ Everything below is idempotent and independent of the old site's setup. Skip ste
 
    The first deploy overwrites that temporary file with the real one from `deploy/nginx/`.
 
-5. **First deploy.** Push to `staging`. The workflow's last step curls the site and fails if the
+5. **First deploy.** Add the three secrets, set the repository variable `DEPLOY_ENABLED` to
+   `true`, then push to `staging`. The workflow's last step curls the site and fails if the
    `Cross-Origin-Embedder-Policy` header is missing. Then open it: the trust line should read
    "multithreaded", which means `crossOriginIsolated === true`.
 
