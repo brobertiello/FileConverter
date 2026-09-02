@@ -1,0 +1,33 @@
+import type { SerializedError } from '../errors';
+import type {
+  ConversionPair,
+  ConvertInput,
+  ConvertOptions,
+  ConvertProgress,
+  ConvertResult,
+  MimeType,
+} from '../types';
+
+/**
+ * Contract between the main-thread pool and `convert.worker.ts`, kept in a DOM-free module so
+ * both TypeScript programs (DOM lib and WebWorker lib) can import it.
+ */
+
+export type WorkerOutcome =
+  { ok: true; result: ConvertResult } | { ok: false; error: SerializedError };
+
+export interface ConvertWorkerApi {
+  /** Loads the handler if needed and runs its definitive runtime check for the pair. */
+  isSupported(handlerId: string, pair: ConversionPair): Promise<boolean>;
+  /**
+   * Runs one conversion. `onProgress` crosses the boundary as a Comlink proxy; errors come back
+   * as data (`ok: false`) so no class identity is lost in structured cloning.
+   */
+  convert(
+    handlerId: string,
+    input: ConvertInput,
+    output: MimeType,
+    options: ConvertOptions,
+    onProgress: (progress: ConvertProgress) => void
+  ): Promise<WorkerOutcome>;
+}

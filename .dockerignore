@@ -1,0 +1,16 @@
+node_modules
+dist
+coverage
+playwright-report
+test-results
+.git
+.gitignore
+.github
+.vscode
+.idea
+docs
+fixtures
+tests
+deploy
+*.md
+.env*

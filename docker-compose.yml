@@ -1,0 +1,8 @@
+# Local production-like run: `docker compose up --build`, then open http://localhost:3000.
+# Use this to verify the nginx headers (COOP/COEP/CSP) before deploying.
+services:
+  web:
+    build: .
+    ports:
+      - '3000:3000'
+    restart: unless-stopped

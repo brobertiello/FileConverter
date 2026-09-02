@@ -1,0 +1,190 @@
+# CI/CD for the file converter. One DAG so a deploy can never outrun the tests:
+#
+#   check ──┐
+#           ├──▶ build (main, staging) ──▶ deploy
+#   e2e ────┘
+#
+#   main    → production  https://convert.brobertiello.com          (droplet port 3003, ~/sites/convert)
+#   staging → staging     https://staging.convert.brobertiello.com  (droplet port 3013, ~/sites/convert-staging)
+#
+# Images go to this repo's GitHub Container Registry; the droplet pulls them with the job's own
+# GITHUB_TOKEN, so no long-lived registry credential lives on the server.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   DEPLOY_HOST     droplet hostname or IP
+#   DEPLOY_USER     deploy user (docker group + the nginx sudoers rule from docs/DEPLOYMENT.md)
+#   DEPLOY_SSH_KEY  private key whose public half is in that user's authorized_keys
+
+name: CI/CD
+
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/staging' }}
+
+jobs:
+  check:
+    name: Lint, typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    name: Playwright smoke (Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --project=chromium
+        env:
+          CI: 'true'
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+
+  build:
+    name: Build and push image
+    needs: [check, e2e]
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      tag: ${{ steps.meta.outputs.tag }}
+      environment: ${{ steps.meta.outputs.environment }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compute image name and tag
+        id: meta
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [ "$GITHUB_REF_NAME" = "main" ]; then environment=production; else environment=staging; fi
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tag=${environment}-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "environment=$environment" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.environment }}-latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to droplet
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: ${{ needs.build.outputs.environment }}
+      url: ${{ needs.build.outputs.environment == 'production' && 'https://convert.brobertiello.com' || 'https://staging.convert.brobertiello.com' }}
+    concurrency:
+      group: deploy-${{ needs.build.outputs.environment }}
+      cancel-in-progress: false
+    env:
+      IMAGE: ${{ needs.build.outputs.image }}
+      IMAGE_TAG: ${{ needs.build.outputs.tag }}
+      ENVIRONMENT: ${{ needs.build.outputs.environment }}
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+          printf 'Host droplet\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n' \
+            "$DEPLOY_HOST" "$DEPLOY_USER" > ~/.ssh/config
+
+      - name: Choose deploy directory and compose file
+        run: |
+          if [ "$ENVIRONMENT" = production ]; then
+            echo "DEPLOY_DIR=sites/convert" >> "$GITHUB_ENV"
+            echo "COMPOSE_FILE=deploy/docker-compose.prod.yml" >> "$GITHUB_ENV"
+          else
+            echo "DEPLOY_DIR=sites/convert-staging" >> "$GITHUB_ENV"
+            echo "COMPOSE_FILE=deploy/docker-compose.staging.yml" >> "$GITHUB_ENV"
+          fi
+
+      - name: Copy compose file
+        run: |
+          ssh droplet "mkdir -p ~/$DEPLOY_DIR"
+          scp "$COMPOSE_FILE" "droplet:~/$DEPLOY_DIR/docker-compose.yml"
+
+      - name: Pull the image and restart the container
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          ssh droplet "echo '$GHCR_TOKEN' | docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+          ssh droplet "docker pull '$IMAGE:$IMAGE_TAG'"
+          ssh droplet "cd ~/$DEPLOY_DIR && IMAGE='$IMAGE' IMAGE_TAG='$IMAGE_TAG' docker compose up -d --remove-orphans"
+          ssh droplet "docker logout ghcr.io && docker image prune -f"
+
+      - name: Install the host nginx site config and reload
+        run: |
+          ssh droplet "mkdir -p ~/nginx-deploy"
+          scp deploy/nginx/convert.brobertiello.com deploy/nginx/staging.convert.brobertiello.com droplet:~/nginx-deploy/
+          ssh droplet '
+            sudo cp ~/nginx-deploy/convert.brobertiello.com ~/nginx-deploy/staging.convert.brobertiello.com /etc/nginx/sites-available/ &&
+            sudo ln -sf /etc/nginx/sites-available/convert.brobertiello.com /etc/nginx/sites-enabled/ &&
+            sudo ln -sf /etc/nginx/sites-available/staging.convert.brobertiello.com /etc/nginx/sites-enabled/ &&
+            sudo nginx -t && sudo systemctl reload nginx
+          '
+
+      - name: Smoke-check the deployed headers
+        run: |
+          url=$([ "$ENVIRONMENT" = production ] && echo https://convert.brobertiello.com || echo https://staging.convert.brobertiello.com)
+          for i in 1 2 3 4 5 6; do
+            headers=$(curl -sSI --max-time 10 "$url" || true)
+            if echo "$headers" | grep -qi 'cross-origin-embedder-policy: require-corp'; then
+              echo "Isolation headers present at $url"; exit 0
+            fi
+            sleep 5
+          done
+          echo "Isolation headers missing at $url"; echo "$headers"; exit 1

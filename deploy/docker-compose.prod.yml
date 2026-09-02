@@ -1,0 +1,16 @@
+# Production: convert.brobertiello.com. Lives on the droplet as ~/sites/convert/docker-compose.yml.
+# The deploy workflow sets IMAGE (ghcr.io/<owner>/<repo>) and IMAGE_TAG (production-<short sha>).
+# Host port 3003 avoids the ports the current brobertiello.com sites use (3000-3002).
+
+services:
+  web:
+    image: ${IMAGE:?set IMAGE to the GHCR image name}:${IMAGE_TAG:-production-latest}
+    ports:
+      - '3003:3000'
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://localhost:3000']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s

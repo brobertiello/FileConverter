@@ -1,0 +1,16 @@
+# Staging: staging.convert.brobertiello.com. Lives on the droplet as ~/sites/convert-staging/docker-compose.yml.
+# The deploy workflow sets IMAGE (ghcr.io/<owner>/<repo>) and IMAGE_TAG (staging-<short sha>).
+# Host port 3013 avoids the ports the current brobertiello.com staging sites use (3010-3012).
+
+services:
+  web:
+    image: ${IMAGE:?set IMAGE to the GHCR image name}:${IMAGE_TAG:-staging-latest}
+    ports:
+      - '3013:3000'
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://localhost:3000']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
