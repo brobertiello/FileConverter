@@ -1,0 +1,19 @@
+# Store and check out LF everywhere so Prettier and git agree on Windows.
+* text=auto eol=lf
+
+# Binary fixtures
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.avif binary
+*.heic binary
+*.mp3 binary
+*.wav binary
+*.flac binary
+*.mp4 binary
+*.mov binary
+*.webm binary
+*.mkv binary
+*.wasm binary
