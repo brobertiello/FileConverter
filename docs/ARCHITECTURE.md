@@ -1,27 +1,28 @@
 # Architecture
 
-Companion to `CONVERTER_HANDOFF.md` §4. This describes what is built in the scaffold and the
-shape later phases must keep.
+Companion to `CONVERTER_HANDOFF.md` §4. This describes what is built and the shape later
+phases must keep.
 
 ## Overview
 
 ```
 main thread                                   worker (one per pool slot)
 ──────────────────────────────────────        ─────────────────────────────────────
-DropZone ──▶ addFiles()                       HandlerRegistry (same manifests)
+DropZone ──▶ addFiles()                       HandlerRegistry (worker-safe manifests)
+              │ Live Photo sidecar filter      │
               │ detectType()  magic bytes      │
               │ validTargets() planner         │
               ▼                                │
            Job store (Zustand)                 │
-              │ user picks target              │
+              │ user picks target + options    │
               ▼                                │
-           runJob() ──resolveCandidates()──▶ pool.run(api) ──▶ api.isSupported(id, pair)
-                                                │              api.convert(id, input, out, opts, progress)
-                                                │                │ manifest.load()  ← dynamic import, cached
-                                                │                ▼
-                                                │              FormatHandler.convert() → Blob
-              ◀──────── WorkerOutcome ──────────┘
-           result card → object URL → download
+           runJob() ──resolveCandidates()──▶ pool.start(api) ──▶ api.isSupported(id, pair)
+              │  (runsOn: 'main' handlers      │              api.convert(id, input, out, opts, progress)
+              │   run here instead)            │                │ manifest.load()  ← dynamic import, cached
+              │                                │                ▼
+              │                                │              FormatHandler.convert() → Blob
+              ◀──────── WorkerOutcome ─────────┘
+           result card → object URL → download (or "Download all" → ZIP)
 ```
 
 ## The handler model
@@ -29,86 +30,124 @@ DropZone ──▶ addFiles()                       HandlerRegistry (same manife
 Three layers, all in `src/core/types.ts`:
 
 - **`HandlerMeta`**: id, label, category, inputs, outputs, `strategy`, `cost`, `license`, optional
-  `legalGate`. Pure data.
+  `legalGate`, optional `runsOn`. Pure data.
 - **`HandlerManifest`** = meta + `probe?(pair)` + `load()`. Lives in `manifest.ts`, imported on
-  the main thread through `src/handlers/index.ts`. `probe` must be cheap (a `typeof` check, a
-  `VideoEncoder.isConfigSupported`, a 1×1 canvas encode) because it runs before any download.
+  the main thread through `src/handlers/index.ts` (worker-safe) or `src/handlers/main.ts`
+  (main-thread only). `probe` must be cheap (a `typeof` check, a `VideoEncoder.isConfigSupported`,
+  a 1×1 canvas encode) because it runs before any download.
 - **`FormatHandler`** = meta + `isSupported(pair)` + `convert(input, output, options, onProgress)`.
-  Lives in `handler.ts` and is only reached through `manifest.load()` inside a worker, so codec
-  WASM never enters the main bundle. Vite splits it into its own chunk automatically.
+  Lives in `handler.ts` and is only reached through `manifest.load()`, so codec WASM never enters
+  the main bundle. Vite splits every codec into its own lazily fetched chunk.
 
 Differences from the handoff's sketch, all deliberate: `convert` receives the target MIME
 (handlers usually serve several outputs), `isSupported` takes the pair (capability is
 per-codec, not per-handler), `strategy` is separate from `cost` (the planner sorts on strategy;
-cost drives UI warnings), and results carry `warnings` so nothing is dropped silently.
+cost drives UI warnings), and results carry `warnings` and `dimensions`.
 
 Handler code compiles under both `tsconfig.app.json` (DOM lib) and `tsconfig.worker.json`
-(WebWorker lib). If a handler reaches for `document` or `Image`, the worker typecheck fails,
-which is the intended guard. Main-thread-only decoders (SVG rasterisation through an `<img>`)
-will need an explicit `runsOn: 'main'` escape hatch when they arrive; keep it rare.
+(WebWorker lib). If a worker handler reaches for `document` or `Image`, the worker typecheck
+fails, which is the intended guard. The one main-thread handler (`svg-raster`) is listed only in
+`src/handlers/main.ts`, which worker code never imports, so its DOM use is invisible to that
+program.
 
 ## Planner (`src/core/planner.ts`)
 
 - `planCandidates(registry, pair)`: pure and synchronous. Filters by pair and open legal gates,
-  sorts by strategy (remux > native > wasm > ffmpeg), then cost, then id.
+  sorts by strategy, then cost, then id.
+- The strategy order depends on the media category. Audio and video: remux > native > wasm >
+  ffmpeg, because WebCodecs is hardware-accelerated. Images: remux > **wasm > native** > ffmpeg,
+  because MozJPEG/oxipng/libwebp/libavif beat the canvas on size and quality controls and are the
+  only path that can carry ICC and EXIF; the speed gap at image sizes is negligible.
 - `resolveCandidates`: runs the cheap probes and returns the survivors in order.
 - `validTargets(registry, input)`: every reachable output, royalty-free formats first.
-- The runner (`src/core/run.ts`) asks the worker for the definitive `isSupported`, then converts;
-  on failure it falls through to the next candidate unless the error is `too-large` or
-  `cancelled`. A handler that fails to decode a file it claimed to support is therefore not fatal
-  as long as a heavier handler exists.
+- The runner (`src/core/run.ts`) asks each candidate for its definitive `isSupported`, then
+  converts; on failure it falls through to the next candidate unless the error is `too-large` or
+  `cancelled`. A codec that rejects a file is therefore not fatal as long as the canvas can read it.
 
 ## Workers (`src/core/worker/`)
 
 - `pool.ts`: `min(4, max(1, hardwareConcurrency - 1))` module workers, spawned lazily, reused.
-  Every call races against the slot's crash promise so an out-of-memory worker rejects instead
-  of hanging; the dead worker is terminated and replaced.
-- `convert.worker.ts`: exposes `ConvertWorkerApi` through Comlink, caches loaded handlers, and
-  returns errors as data (`WorkerOutcome`) so class identity is not lost in structured cloning.
+  Every call races against the slot's failure promise so an out-of-memory worker rejects instead
+  of hanging; the dead worker is terminated and replaced. `start()` returns a handle whose
+  `cancel()` terminates the worker: WASM cannot be interrupted, so the slot is thrown away.
+- `convert.worker.ts`: exposes `ConvertWorkerApi` through Comlink, caches loaded handlers,
+  returns errors as data (`WorkerOutcome`), and can dump its own capability probe.
 - Blobs cross the boundary by structured clone, which browsers implement as a cheap reference.
-  Large results should move to OPFS or `showSaveFilePicker` streams (phase 3) rather than a Blob.
+  Large results should move to OPFS or `showSaveFilePicker` streams (phase 2) rather than a Blob.
 - ffmpeg.wasm will want a dedicated single worker rather than a pool slot: it is memory-hungry
   and its multithreading is internal (pthreads over SharedArrayBuffer).
+
+## The image pipeline (`src/handlers/image/shared/`)
+
+Every codec-based image conversion goes through `pipeline.ts`:
+
+```
+bytes → readImageMetadata (EXIF, ICC, orientation, GPS?, animated?)
+      → decodeImage      managed: createImageBitmap (browser applies orientation, converts to sRGB)
+                         raw:     jSquash decoder (pixels untouched, so the ICC still applies)
+                         HEIC:    libheif (irot/imir applied); TIFF: UTIF
+      → applyOrientation (raw and TIFF paths only)
+      → resize           @jsquash/resize Lanczos3, canvas fallback
+      → alpha policy     flatten onto background (JPEG, BMP), 1-bit (GIF), keep (PNG, WebP, AVIF, ICO)
+      → encodeImage      MozJPEG · lodepng+oxipng · libwebp · libaom · gifenc · BMP/ICO writers
+      → metadata policy  EXIF rewritten (GPS out unless opted in, thumbnail out, orientation = 1),
+                         ICC re-attached only when the pixels are still in its colour space
+```
+
+The `raw` road is taken only when the source has an ICC profile _and_ the target (JPEG, PNG,
+WebP) can carry it; otherwise the browser's colour-managed decode is simpler and correct. Every
+compromise (flattened alpha, first frame only, profile converted to sRGB, EXIF dropped by a
+format that cannot hold it, GPS removed) is reported in `warnings`.
+
+`metadata/` is hand-rolled on purpose: `exif.ts` parses the TIFF structure and rewrites it
+entry-by-entry in the source byte order so values are copied verbatim and only offsets change.
+That is what lets it drop the GPS IFD _and its bytes_ rather than leaving orphaned coordinates
+behind, and drop the thumbnail IFD, which is often an un-rotated, un-cropped copy of the photo.
+`jpeg.ts`, `png.ts`, `webp.ts`, and `heif.ts` read and write the container-specific homes for
+EXIF and ICC (APP1/APP2 segments, eXIf/iCCP chunks, EXIF/ICCP RIFF chunks with a VP8X header,
+`Exif` items and `colr` boxes).
 
 ## Detection (`src/core/detect.ts`)
 
 `file-type` on the bytes → SVG text sniff → extension fallback, in that order. The result keeps
 `claimedMime` and `extensionMismatch` so the UI can say "named like JPEG, but the bytes say PNG".
 All MIME spellings normalise through `formats.ts` so handlers only ever see canonical values.
+`addFiles` also drops the `.MOV` half of an iPhone Live Photo pair with a notice.
 
 ## State
 
-`src/store/jobs.ts` is a flat list of `Job` records with four actions. Orchestration lives in
-`run.ts`, not in the store, so the store stays trivially testable. Motion handles card
-enter/exit through `AnimatePresence`; object URLs are memoised per Blob and revoked on unmount.
+`src/store/jobs.ts` is a flat list of `Job` records, a `settings` object (the privacy master
+switch), and `notices`. Orchestration lives in `run.ts`, not in the store, so the store stays
+trivially testable. Motion handles card enter/exit through `AnimatePresence`; object URLs are
+memoised per Blob and revoked on unmount.
 
 ## Errors
 
 `ConversionError(code, message, detail)` is the only error type users see. `message` is specific
-and human ("Your browser cannot encode AVIF"); `detail` carries the technical cause for the
-debug view. `serializeError` turns anything into `SerializedError` at the worker boundary.
+and human ("This image is 9000×9000 (81 megapixels), more than a browser can decode reliably");
+`detail` carries the technical cause for the debug view. `serializeError` turns anything into
+`SerializedError` at the worker boundary.
 
 ## Metadata policy (handoff §6)
 
-| Property               | Default                                              | Where it is (or will be) implemented                                                                                       |
-| ---------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| EXIF orientation       | apply, then strip                                    | canvas handler: `createImageBitmap(..., { imageOrientation: 'from-image' })`; jSquash path: `exifr` + rotate before encode |
-| EXIF GPS               | strip                                                | any "keep metadata" writer must drop GPS unless the user opts in                                                           |
-| Other EXIF             | user toggle, default strip                           | phase 1, jSquash path only (canvas cannot carry it; the handler warns)                                                     |
-| ICC profile            | preserve if the target supports it, else sRGB + warn | jSquash codecs; canvas path warns                                                                                          |
-| Alpha → JPEG/BMP       | fill white (selectable), warn                        | canvas handler today                                                                                                       |
-| Animation → static     | first frame, warn                                    | canvas handler today                                                                                                       |
-| Audio tags / art       | preserve                                             | mediabunny metadata (phase 3)                                                                                              |
-| Video rotation, tracks | preserve on remux, warn on transcode                 | mediabunny (phase 2)                                                                                                       |
-
-A single "Privacy: strip all metadata" toggle will set `options.metadata = 'strip'` on every job
-and override the per-file choice.
+| Property               | Default                                              | Implementation                                                                           |
+| ---------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| EXIF orientation       | apply, then strip                                    | browser decode applies it; raw/TIFF paths use `orientation.ts`; output tag is reset to 1 |
+| EXIF GPS               | strip                                                | `rewriteExif` drops the GPS IFD unless `keepGps`, and warns that it did                  |
+| Other EXIF             | user toggle, default strip                           | `metadata: 'keep'` per file; header switch forces strip for every file                   |
+| Thumbnail (IFD1)       | always strip                                         | never written back                                                                       |
+| ICC profile            | preserve if the target supports it, else sRGB + warn | raw decode + re-attach for JPEG/PNG/WebP; managed decode elsewhere                       |
+| Alpha → JPEG/BMP       | fill white (selectable), warn                        | `flattenAlpha`, only when the image actually has transparent pixels                      |
+| Alpha → GIF            | 1-bit, warn if partial alpha existed                 | `binarizeAlpha`                                                                          |
+| Animation → static     | first frame, warn                                    | container sniff (`acTL`, VP8X flag, GIF extensions, `avis` brand)                        |
+| Audio tags / art       | preserve                                             | mediabunny metadata (phase 3)                                                            |
+| Video rotation, tracks | preserve on remux, warn on transcode                 | mediabunny (phase 2)                                                                     |
 
 ## Legal gate (`src/config/legal.ts`)
 
 Handlers for HEVC, AAC, or HEIC encoding declare `legalGate`. `isGateOpen` is consulted only in
 the planner, so closing a gate removes the target from the UI and from planning with no handler
-changes. Defaults: HEVC and AAC open, HEIC encode closed (no encoder planned for v1).
+changes. Defaults: HEVC and AAC open, HEIC encode closed (no encoder ships; libheif is decode-only).
 
 ## Headers and CSP (handoff §7)
 
@@ -116,25 +155,28 @@ changes. Defaults: HEVC and AAC open, HEIC encode closed (no encoder planned for
 and a CSP whose `connect-src` is `'self'`. Consequences:
 
 - every script, style, font, and WASM binary is self-hosted; CDNs would be blocked anyway
-- `crossOriginIsolated` is true, so `SharedArrayBuffer` and multithreaded ffmpeg work
+- `crossOriginIsolated` is true, so `SharedArrayBuffer` and multithreaded WASM work
 - if isolation is ever lost (a proxy stripping headers), the trust line switches to
   "single-threaded" and the ffmpeg handler must fall back to `@ffmpeg/core`
+- SVG rasterisation goes through an `<img>` fed by a blob URL: scripts never run and external
+  references cannot load, so a hostile SVG can neither execute nor phone home
 
 The Vite dev and preview servers send the same COOP/COEP headers so behaviour matches locally.
 
 ## Testing
 
-- Vitest (node): planner, detection, and pure helpers. Fixtures are read from `fixtures/`.
+- Vitest (node): planner, detection, orientation maths, the EXIF rewriter, every container
+  reader/writer, the BMP/ICO writers. Synthetic inputs are built by `tests/support/`, which is
+  independent of the code under test.
 - Playwright (Chromium; WebKit opt-in with `@webkit`): runs against `vite preview` of the real
-  build, uploads a fixture through the file input, asserts a typed non-empty Blob, and asserts
-  that no non-GET or cross-origin request happened.
-- Handler-level tests will use tiny fixtures in Playwright, because codec behaviour only exists
-  in a real browser.
+  build. `tests/e2e/images.spec.ts` converts every fixture through the real UI and checks the
+  output bytes (magic numbers, metadata, decoded pixels) as well as the warnings shown.
+- Fixtures are generated by `npm run fixtures` (a Playwright run that uses the browser's own
+  encoders plus this repo's metadata writers) and committed; see `fixtures/README.md`.
 
-## Known gaps in the skeleton
+## Known gaps
 
-- No cancellation yet (`ConversionError('cancelled')` exists; wiring an `AbortSignal` through
-  Comlink is a phase 1 task).
+- Cancelling a main-thread (SVG) conversion only discards the result; the draw itself finishes.
 - Heavy handler downloads are reported only as the `loading` phase with no byte progress.
-- No options drawer, batch ZIP, or capabilities page yet (phase 1).
-- Output is always an in-memory Blob (phase 3 adds OPFS / `showSaveFilePicker`).
+- Output is always an in-memory Blob (phase 2 adds OPFS / `showSaveFilePicker`).
+- Animated inputs keep their first frame only; animated output is a v2 item.

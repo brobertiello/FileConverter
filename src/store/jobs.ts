@@ -4,13 +4,14 @@ import type { SerializedError } from '../core/errors';
 import type { ConvertOptions, ConvertProgress, MimeType } from '../core/types';
 
 export type JobStatus =
-  'detecting' | 'ready' | 'unsupported' | 'queued' | 'running' | 'done' | 'failed';
+  'detecting' | 'ready' | 'unsupported' | 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export interface JobResult {
   blob: Blob;
   mime: MimeType;
   name: string;
   warnings: string[];
+  dimensions?: { width: number; height: number };
 }
 
 export interface Job {
@@ -29,27 +30,47 @@ export interface Job {
   handlerId: string | null;
 }
 
+export interface Settings {
+  /** Privacy master switch: forces every job to strip all metadata, whatever its own options say. */
+  stripAllMetadata: boolean;
+}
+
+export interface Notice {
+  id: string;
+  text: string;
+}
+
 interface JobsState {
   jobs: Job[];
+  settings: Settings;
+  notices: Notice[];
   addFiles(files: File[]): string[];
   updateJob(id: string, patch: Partial<Job>): void;
   removeJob(id: string): void;
   clear(): void;
+  /** Copies one job's options onto every other job (the "apply to all" button). */
+  applyOptionsToAll(fromId: string): void;
+  setSettings(patch: Partial<Settings>): void;
+  addNotice(text: string): void;
+  dismissNotice(id: string): void;
 }
 
 let counter = 0;
-const nextId = () => `job-${Date.now().toString(36)}-${(counter++).toString(36)}`;
+const nextId = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36)}-${(counter++).toString(36)}`;
 
 /**
- * The job queue (handoff §4 "State"). Deliberately tiny: plain data plus four actions.
- * Orchestration (detect, plan, run in a worker) lives in `core/run.ts`, not here.
+ * The job queue (handoff §4 "State") plus two small extras: global settings and one-line
+ * notices. Orchestration (detect, plan, run in a worker) lives in `core/run.ts`, not here.
  */
 export const useJobs = create<JobsState>((set) => ({
   jobs: [],
+  settings: { stripAllMetadata: false },
+  notices: [],
 
   addFiles: (files) => {
     const created: Job[] = files.map((file) => ({
-      id: nextId(),
+      id: nextId('job'),
       file,
       detection: null,
       targets: [],
@@ -72,5 +93,25 @@ export const useJobs = create<JobsState>((set) => ({
 
   removeJob: (id) => set((state) => ({ jobs: state.jobs.filter((job) => job.id !== id) })),
 
-  clear: () => set({ jobs: [] }),
+  clear: () => set({ jobs: [], notices: [] }),
+
+  applyOptionsToAll: (fromId) =>
+    set((state) => {
+      const source = state.jobs.find((job) => job.id === fromId);
+      if (!source) return state;
+      return {
+        jobs: state.jobs.map((job) =>
+          job.id === fromId || job.status === 'running' || job.status === 'queued'
+            ? job
+            : { ...job, options: { ...source.options } }
+        ),
+      };
+    }),
+
+  setSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch } })),
+
+  addNotice: (text) =>
+    set((state) => ({ notices: [...state.notices, { id: nextId('notice'), text }] })),
+
+  dismissNotice: (id) => set((state) => ({ notices: state.notices.filter((n) => n.id !== id) })),
 }));

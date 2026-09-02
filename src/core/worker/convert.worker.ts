@@ -1,14 +1,15 @@
 import * as Comlink from 'comlink';
 import { HANDLER_MANIFESTS } from '../../handlers';
+import { probeCapabilities } from '../capabilities';
 import { ConversionError, serializeError } from '../errors';
 import { HandlerRegistry } from '../registry';
 import type { ConvertProgress, FormatHandler } from '../types';
 import type { ConvertWorkerApi } from './api';
 
 /**
- * Worker entry. Owns a registry built from the same manifests as the main thread, but this is
- * the only place `manifest.load()` runs, so codec bundles are fetched here and never on the UI
- * thread. One instance per pool slot; handlers stay cached for the worker's lifetime.
+ * Worker entry. Owns a registry built from the worker-safe manifests, and this is the only place
+ * `manifest.load()` runs for them, so codec bundles are fetched here and never on the UI thread.
+ * One instance per pool slot; handlers stay cached for the worker's lifetime.
  */
 
 const registry = new HandlerRegistry(HANDLER_MANIFESTS);
@@ -55,6 +56,8 @@ const api: ConvertWorkerApi = {
       (onProgress as RemoteProgress)[Comlink.releaseProxy]();
     }
   },
+
+  probeCapabilities,
 };
 
 Comlink.expose(api);

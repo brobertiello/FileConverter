@@ -1,3 +1,4 @@
+import type { Capability } from '../capabilities';
 import type { SerializedError } from '../errors';
 import type {
   ConversionPair,
@@ -30,4 +31,6 @@ export interface ConvertWorkerApi {
     options: ConvertOptions,
     onProgress: (progress: ConvertProgress) => void
   ): Promise<WorkerOutcome>;
+  /** Runtime capability dump from inside the worker (codecs can differ from the main thread). */
+  probeCapabilities(): Promise<Capability[]>;
 }

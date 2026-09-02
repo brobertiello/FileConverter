@@ -24,3 +24,17 @@ body {
     @apply rounded-md px-3 py-1.5 text-sm text-slate-300 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-40;
   }
 }
+
+/* Sliding bar for phases with unknown length (AVIF encode, WASM downloads). */
+@keyframes progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.progress-indeterminate {
+  animation: progress-slide 1.2s ease-in-out infinite;
+}

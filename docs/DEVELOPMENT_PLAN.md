@@ -11,36 +11,33 @@ ffmpeg.wasm escape hatch, then polish and launch. Each phase ends with something
 - Core contracts, registry, planner, detection, worker pool, job store, minimal UI.
 - One native handler (canvas) proving the whole pipeline in a real browser via Playwright.
 
-## Phase 1 — Images
+## Phase 1 — Images ✅ (2026-09-02)
 
-Goal: every image row in the handoff matrix, with the metadata policy and the core UX in place.
+Shipped
 
-Handlers
+- `image-codecs` handler over a shared pipeline (`src/handlers/image/shared/`): MozJPEG, lodepng +
+  oxipng, libwebp, libaom AVIF, gifenc GIF, hand-written BMP and multi-size ICO writers; decoders
+  for JPEG/PNG/WebP/AVIF (raw via jSquash or managed via the browser), HEIC/HEIF (libheif-js),
+  TIFF (UTIF), GIF/BMP/ICO (browser). Lanczos resizing via @jsquash/resize.
+- `svg-raster` handler on the main thread (browser SVG engine), with a chosen render width.
+- Metadata policy implemented end to end with a hand-rolled EXIF rewriter and container
+  readers/writers: orientation baked in, GPS and thumbnail removed, ICC carried through for
+  JPEG/PNG/WebP, honest warnings for everything else.
+- Planner prefers WASM codecs over the canvas for images; canvas remains the fallback.
+- UX: per-file options drawer (quality, lossless, effort, resize, background, metadata + GPS
+  opt-in, ICO sizes, SVG width) with "apply to all", global "Strip all metadata" switch, cancel,
+  "Download all" as ZIP, Live Photo sidecar notice, result dimensions, indeterminate progress.
+- Router with a "How it works" page and a capabilities page that probes both the main thread
+  and a worker.
+- Fixture generator (`npm run fixtures`) and an e2e suite covering every format and the policy.
 
-- `jsquash-jpeg` (mozjpeg, quality slider), `jsquash-png` + `jsquash-oxipng` (real optimisation),
-  `jsquash-webp`, `jsquash-avif` (slow: warn above `slowImageMegapixels`). Add `@jsquash/resize`
-  for quality resizing instead of canvas scaling.
-- `heic-decode` via `heic-to`; probe native HEIC decode first (Safari 17+). Ignore Live Photo
-  `.MOV` sidecars when both are dropped together.
-- `svg-raster`: render at a user-chosen size. This needs the main thread (`<img>` + canvas) unless
-  `resvg-wasm` is adopted; decide when the first fidelity complaint arrives.
-- `ico-encode` with preset sizes; `gif-encode` (static) via `gifenc`; `tiff-decode` via UTIF if cheap.
-- EXIF policy: `exifr` for orientation and GPS stripping; minimal APP1 writer for "keep" mode.
+Deferred from the original phase 1 list
 
-UX
-
-- Options drawer per file (quality, resize, background fill, metadata) with "apply to all".
-- Batch "Download all" as ZIP via `fflate`.
-- Cancellation (AbortSignal through Comlink) and download-progress for heavy handler chunks.
-- Capabilities debug page (`/capabilities`) dumping `probeCapabilities()`; add a router (react-router).
-- Global "Privacy: strip all metadata" toggle.
-
-Dependencies to add: `@jsquash/jpeg @jsquash/png @jsquash/oxipng @jsquash/webp @jsquash/avif
-@jsquash/resize heic-to exifr gifenc react-router-dom`, `utif` if TIFF makes the cut.
-
-Acceptance: fixtures in `fixtures/README.md` (images section) all convert; the P3 JPEG keeps its
-profile through jSquash; the rotated HEIC comes out upright; PNG → JPEG warns about alpha;
-Playwright covers HEIC → JPEG and PNG → WebP.
+- Byte-level download progress for codec chunks (Vite's dynamic imports do not expose it; the
+  ffmpeg phase will fetch by URL and can report it).
+- Real iPhone HEIC samples with orientation ≠ 1 and a Live Photo pair for manual QA
+  (see `fixtures/README.md`).
+- AVIF/GIF/BMP/ICO cannot carry EXIF/ICC in this implementation; the pipeline says so.
 
 ## Phase 2 — Video
 
@@ -52,11 +49,12 @@ Goal: the flagship MOV → MP4 remux, plus WebCodecs transcodes and video → GI
 - `mediabunny-transcode`: WebCodecs decode → encode for MP4 (H.264, HEVC behind `hevc-encode`),
   WebM (VP8/VP9/AV1). Resolution presets, bitrate/quality, and trim as a stretch goal. Probe every
   codec with `isConfigSupported` at plan time.
-- `video-gif`: frame extraction via WebCodecs → `gifenc`, capped by `gifMaxSeconds`/`gifMaxWidth`.
+- `video-gif`: frame extraction via WebCodecs → `gifenc` (already a dependency), capped by
+  `gifMaxSeconds`/`gifMaxWidth`.
 - Output path for large files: OPFS or `showSaveFilePicker` streaming when available, Blob otherwise.
 - Dedicated progress by decoded frames; phase labels for demux/decode/encode/mux.
 
-Dependencies: `mediabunny`, `gifenc`.
+Dependencies: `mediabunny`.
 
 Acceptance: the rotated MOV fixture remuxes to MP4 in well under real time and plays upright;
 a transcode to WebM works in Chromium; MKV with two audio tracks warns before dropping one.
@@ -95,10 +93,9 @@ before any load starts; `LICENSES.md` matches `package.json`.
 
 ## Phase 5 — Polish and launch
 
-- Design pass (open question 5: match brobertiello.com or stand alone), mobile layout and
-  memory warnings, keyboard and screen-reader pass.
-- "How this works" page, the persistent trust line linking to it, PWA manifest + service worker
-  for offline use after first load.
+- Design pass (standalone for now; align with the new site's visual language when it exists),
+  mobile layout and memory warnings, keyboard and screen-reader pass.
+- PWA manifest + service worker for offline use after first load.
 - Full fixture set and a Playwright matrix per category, WebKit where feasible.
 - Performance notes for the portfolio write-up (mediabunny vs ffmpeg numbers on the same job).
 - DNS, cert, first staging deploy, then production at convert.brobertiello.com.
@@ -121,9 +118,9 @@ ZIP/GZIP via `fflate` (already a dependency), JSON/CSV/YAML, SRT ↔ VTT.
    is wired into the deploy files as the proposal. Product name still needed ("Convert" is a placeholder).
 2. **GPL vs LGPL ffmpeg core.** Default stays GPL core + AGPL-3.0 (as the handoff recommends).
 3. **Size thresholds.** Starting values are in `src/config/limits.ts`; tune in phase 4.
-4. **Animated GIF/WebP.** Defaulting to v2; the canvas handler warns and keeps the first frame.
+4. **Animated GIF/WebP.** Defaulting to v2; the pipeline warns and keeps the first frame.
 5. **Design direction.** Standalone for now (the current site is being replaced); revisit when the
    new site's visual language exists. Tailwind keeps either path cheap.
-6. _(new)_ **Legal gate defaults.** HEVC and AAC encode are on, HEIC encode off. Confirm.
+6. **Legal gate defaults.** HEVC and AAC encode are on, HEIC encode off. Confirm.
 7. _(resolved 2026-09-02)_ **Repo home.** Independent private GitHub repo with its own GitHub
    Actions pipeline, deployed to the shared droplet; see `docs/DECISIONS.md` D1.

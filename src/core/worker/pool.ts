@@ -7,14 +7,24 @@ interface Slot {
   worker: Worker;
   api: Comlink.Remote<ConvertWorkerApi>;
   busy: boolean;
-  /** Rejects if the worker dies (out of memory, script failure). Never resolves. */
-  crashed: Promise<never>;
+  /** Rejects if the worker dies (out of memory, script failure) or is cancelled. Never resolves. */
+  failed: Promise<never>;
+  fail: (error: ConversionError) => void;
 }
+
+export interface RunHandle<T> {
+  promise: Promise<T>;
+  /** Stops the work by terminating its worker; the promise rejects with `cancelled`. */
+  cancel(): void;
+}
+
+const CANCELLED = () => new ConversionError('cancelled', 'Conversion cancelled.');
 
 /**
  * Small pool of module workers (handoff §4): `hardwareConcurrency - 1`, clamped to [1, 4].
  * Workers are spawned lazily, reused, and replaced if they crash. A Comlink call to a dead
- * worker would otherwise hang forever, so every call races against the slot's crash promise.
+ * worker would otherwise hang forever, so every call races against the slot's failure promise.
+ * Cancellation is termination: WASM cannot be interrupted, so the slot is thrown away.
  */
 export class WorkerPool {
   private slots: Slot[] = [];
@@ -36,7 +46,9 @@ export class WorkerPool {
       type: 'module',
       name: `convert-${this.slots.length}`,
     });
-    const crashed = new Promise<never>((_, reject) => {
+    let fail: (error: ConversionError) => void = () => undefined;
+    const failed = new Promise<never>((_, reject) => {
+      fail = reject;
       worker.addEventListener('error', (event) => {
         reject(
           new ConversionError(
@@ -47,12 +59,13 @@ export class WorkerPool {
         );
       });
     });
-    crashed.catch(() => undefined);
+    failed.catch(() => undefined);
     const slot: Slot = {
       worker,
       api: Comlink.wrap<ConvertWorkerApi>(worker),
       busy: false,
-      crashed,
+      failed,
+      fail,
     };
     this.slots.push(slot);
     return slot;
@@ -89,20 +102,54 @@ export class WorkerPool {
     }
   }
 
-  async run<T>(task: (api: Comlink.Remote<ConvertWorkerApi>) => Promise<T>): Promise<T> {
-    const slot = await this.acquire();
-    let dead = false;
-    try {
-      return await Promise.race([task(slot.api), slot.crashed]);
-    } catch (error) {
-      if (error instanceof ConversionError && error.code === 'worker-crashed') {
-        dead = true;
-        this.discard(slot);
+  start<T>(task: (api: Comlink.Remote<ConvertWorkerApi>) => Promise<T>): RunHandle<T> {
+    let slot: Slot | null = null;
+    let cancelledEarly = false;
+    let rejectEarly: ((error: ConversionError) => void) | null = null;
+
+    const promise = (async () => {
+      const acquired = await Promise.race([
+        this.acquire(),
+        new Promise<never>((_, reject) => {
+          rejectEarly = reject;
+        }),
+      ]);
+      slot = acquired;
+      if (cancelledEarly) {
+        this.release(slot);
+        throw CANCELLED();
       }
-      throw error;
-    } finally {
-      if (!dead) this.release(slot);
-    }
+      let dead = false;
+      try {
+        return await Promise.race([task(slot.api), slot.failed]);
+      } catch (error) {
+        if (
+          error instanceof ConversionError &&
+          (error.code === 'worker-crashed' || error.code === 'cancelled')
+        ) {
+          dead = true;
+          this.discard(slot);
+        }
+        throw error;
+      } finally {
+        if (!dead) this.release(slot);
+      }
+    })();
+
+    return {
+      promise,
+      cancel: () => {
+        if (slot) slot.fail(CANCELLED());
+        else {
+          cancelledEarly = true;
+          rejectEarly?.(CANCELLED());
+        }
+      },
+    };
+  }
+
+  run<T>(task: (api: Comlink.Remote<ConvertWorkerApi>) => Promise<T>): Promise<T> {
+    return this.start(task).promise;
   }
 
   terminateAll(): void {

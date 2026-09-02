@@ -9,12 +9,13 @@ export type MimeType = `${string}/${string}`;
 export type MediaCategory = 'image' | 'audio' | 'video' | 'other';
 
 /**
- * How a handler gets the job done. The planner prefers strategies in this order, because each
- * step down is slower and heavier: remux (no re-encode) > native (WebCodecs, Canvas, Web Audio)
- * > targeted WASM codec > ffmpeg.wasm as the last resort.
+ * How a handler gets the job done. The planner prefers strategies in an order that depends on
+ * the media category (see `planner.ts`): remux (no re-encode) always wins, ffmpeg.wasm always
+ * comes last, and native vs targeted WASM is decided per category.
  */
 export type HandlerStrategy = 'remux' | 'native' | 'wasm' | 'ffmpeg';
 
+/** Default preference: hardware-accelerated native paths beat WASM (right for audio and video). */
 export const STRATEGY_ORDER: readonly HandlerStrategy[] = ['remux', 'native', 'wasm', 'ffmpeg'];
 
 /** Drives lazy-loading and "this may take a while" UI warnings. */
@@ -55,6 +56,8 @@ export interface ResizeOptions {
   scale?: number;
 }
 
+export type EncodeEffort = 'fast' | 'balanced' | 'slow';
+
 /**
  * Options are one open bag so the worker boundary stays simple. Handlers read only the fields
  * they understand and ignore the rest; the options drawer decides what to show per target.
@@ -62,11 +65,21 @@ export interface ResizeOptions {
 export interface ConvertOptions {
   /** Lossy quality in [0, 1]. */
   quality?: number;
+  /** Lossless mode for targets that support it (WebP, AVIF). */
+  lossless?: boolean;
+  /** Encoder effort: trades time for size. Maps to codec-specific speed or level settings. */
+  effort?: EncodeEffort;
   resize?: ResizeOptions;
   /** Fill colour used when a target without alpha receives transparent pixels. */
   background?: string;
   /** Metadata policy. `strip` is the privacy default (see docs/ARCHITECTURE.md). */
   metadata?: 'strip' | 'keep';
+  /** When keeping metadata, also keep GPS location. Off by default (privacy). */
+  keepGps?: boolean;
+  /** ICO output: pixel sizes of the icons to include. */
+  icoSizes?: number[];
+  /** Vector sources: width in pixels to rasterise at (height follows the aspect ratio). */
+  rasterWidth?: number;
   /** Audio: target bitrate in kbps. */
   bitrateKbps?: number;
   /** Audio: target sample rate in Hz. */
@@ -98,11 +111,13 @@ export interface ConvertResult {
   mime: MimeType;
   /** Human-readable notes about anything dropped or altered (tracks, metadata, alpha, frames). */
   warnings: string[];
+  /** Pixel size of the output, for the result card. */
+  dimensions?: { width: number; height: number };
 }
 
 /** Static, cheap-to-load description of a handler. Safe to import on the main thread. */
 export interface HandlerMeta {
-  /** Stable identifier such as `canvas-image`, `jsquash-webp`, `mediabunny-remux`. */
+  /** Stable identifier such as `canvas-image`, `image-codecs`, `mediabunny-remux`. */
   id: string;
   label: string;
   category: MediaCategory;
@@ -112,6 +127,11 @@ export interface HandlerMeta {
   cost: HandlerCost;
   license: License;
   legalGate?: LegalGate;
+  /**
+   * Where `convert` runs. Almost everything runs in a worker; `main` is the documented
+   * exception for work that needs the DOM (rasterising SVG through the browser's own renderer).
+   */
+  runsOn?: 'worker' | 'main';
 }
 
 /**

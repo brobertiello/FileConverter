@@ -1,30 +1,16 @@
 import { probeCanvasEncode } from '../../../core/capabilities';
 import { ConversionError } from '../../../core/errors';
 import { labelForMime } from '../../../core/formats';
-import type { FormatHandler, ResizeOptions } from '../../../core/types';
+import type { FormatHandler } from '../../../core/types';
+import { fitDimensions } from '../shared/resize';
 import { canvasImageMeta } from './manifest';
 
 const NO_ALPHA: ReadonlySet<string> = new Set(['image/jpeg', 'image/bmp']);
 
-/** Applies `scale`, then shrinks (never enlarges) to fit `maxWidth`/`maxHeight`. */
-export function fitDimensions(
-  width: number,
-  height: number,
-  resize: ResizeOptions | undefined
-): { width: number; height: number } {
-  let w = width;
-  let h = height;
-  if (resize?.scale !== undefined && resize.scale > 0 && resize.scale < 1) {
-    w *= resize.scale;
-    h *= resize.scale;
-  }
-  const byWidth = resize?.maxWidth !== undefined && w > resize.maxWidth ? resize.maxWidth / w : 1;
-  const byHeight =
-    resize?.maxHeight !== undefined && h > resize.maxHeight ? resize.maxHeight / h : 1;
-  const ratio = Math.min(byWidth, byHeight);
-  return { width: Math.max(1, Math.round(w * ratio)), height: Math.max(1, Math.round(h * ratio)) };
-}
-
+/**
+ * Fallback image path with zero dependencies. The codec handler wins the planner for images;
+ * this one runs when WASM cannot load or a codec rejects the file.
+ */
 export const canvasImageHandler: FormatHandler = {
   ...canvasImageMeta,
 
@@ -84,7 +70,7 @@ export const canvasImageHandler: FormatHandler = {
         );
       }
       onProgress({ phase: 'finalizing', ratio: 1 });
-      return { blob, mime: output, warnings };
+      return { blob, mime: output, warnings, dimensions: { width, height } };
     } finally {
       bitmap.close();
     }

@@ -14,6 +14,8 @@ export const LIMITS = {
   mobileWarnBytes: 150 * MB,
   /** Image megapixels above which AVIF encode and video→GIF get an explicit slowness warning. */
   slowImageMegapixels: 12,
+  /** Refuse to decode images above this many megapixels (canvas and WASM heaps both give up). */
+  maxImageMegapixels: 80,
   /** Video→GIF caps. */
   gifMaxSeconds: 30,
   gifMaxWidth: 720,

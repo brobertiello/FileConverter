@@ -6,7 +6,9 @@ import {
   type ConversionPair,
   type HandlerCost,
   type HandlerManifest,
+  type HandlerStrategy,
   type LegalGate,
+  type MediaCategory,
   type MimeType,
 } from './types';
 
@@ -17,17 +19,28 @@ export interface PlannerOptions {
 
 const COST_RANK: Readonly<Record<HandlerCost, number>> = { trivial: 0, light: 1, heavy: 2 };
 
-function byPreference(a: HandlerManifest, b: HandlerManifest): number {
-  return (
-    STRATEGY_ORDER.indexOf(a.strategy) - STRATEGY_ORDER.indexOf(b.strategy) ||
+/**
+ * For still images the targeted WASM codecs beat the browser canvas: MozJPEG and oxipng produce
+ * smaller files, libwebp/libavif expose real quality controls, and only the codec path can carry
+ * ICC and EXIF through. Speed differences at image sizes are negligible. Audio and video keep
+ * the default order because WebCodecs is hardware-accelerated and orders of magnitude faster.
+ */
+const IMAGE_STRATEGY_ORDER: readonly HandlerStrategy[] = ['remux', 'wasm', 'native', 'ffmpeg'];
+
+export function strategyOrderFor(category: MediaCategory | undefined): readonly HandlerStrategy[] {
+  return category === 'image' ? IMAGE_STRATEGY_ORDER : STRATEGY_ORDER;
+}
+
+function byPreference(order: readonly HandlerStrategy[]) {
+  return (a: HandlerManifest, b: HandlerManifest): number =>
+    order.indexOf(a.strategy) - order.indexOf(b.strategy) ||
     COST_RANK[a.cost] - COST_RANK[b.cost] ||
-    a.id.localeCompare(b.id)
-  );
+    a.id.localeCompare(b.id);
 }
 
 /**
  * Pure and synchronous: every handler that could do the pair, best first.
- * Preference order is remux > native > wasm > ffmpeg, then cheapest, then id for stability.
+ * Preference is by strategy (per media category), then cheapest, then id for stability.
  * Closed legal gates are filtered here so nothing downstream has to know about them.
  */
 export function planCandidates(
@@ -36,14 +49,15 @@ export function planCandidates(
   options: PlannerOptions = {}
 ): HandlerManifest[] {
   const gates = options.gates ?? LEGAL_GATES;
+  const order = strategyOrderFor(formatForMime(pair.input)?.category);
   return registry
     .forPair(pair)
     .filter((m) => isGateOpen(m.legalGate, gates))
-    .sort(byPreference);
+    .sort(byPreference(order));
 }
 
 /**
- * Cheap main-thread resolution: the first candidate whose `probe` passes (or that has none).
+ * Cheap main-thread resolution: the candidates whose `probe` passes (or that have none).
  * The worker still runs the handler's definitive `isSupported` before converting, and the
  * runner falls through to the next candidate if that fails.
  */

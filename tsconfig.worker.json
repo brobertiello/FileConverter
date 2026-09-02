@@ -4,5 +4,5 @@
     "lib": ["ES2022", "WebWorker"],
     "types": ["vite/client"]
   },
-  "include": ["src/**/*.worker.ts"]
+  "include": ["src/**/*.worker.ts", "src/types/**/*.d.ts"]
 }

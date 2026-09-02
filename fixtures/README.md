@@ -4,44 +4,46 @@ One small sample per format, plus the awkward cases the handoff (§11) calls out
 these from disk; Playwright tests upload them through the real file input. Keep each file as small
 as the case allows, and never add anything with personal data (strip GPS and faces).
 
-## Present
+## Generated (`npm run fixtures`)
 
-| File | Purpose |
-|---|---|
-| `images/pixel.png` | 1×1 PNG. Baseline magic-byte detection and the canvas conversion smoke test. |
-| `images/mislabeled-png.jpg` | Same bytes named `.jpg`. Proves detection trusts bytes over the extension. |
+`tests/generate/make-fixtures.spec.ts` draws a 64×48 test pattern (red top-left, green
+top-right, blue bottom-left, transparent→white gradient bottom-right) in a real browser and
+writes it out through the browser's encoders and this repo's metadata writers. Re-run it after
+changing the writers; the outputs are committed so tests do not depend on it.
 
-## Still needed
+| File                                   | Purpose                                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `images/pattern.png`                   | PNG with alpha (alpha → JPEG/BMP flattening, GIF 1-bit transparency)                       |
+| `images/pattern-p3-exif.png`           | Same, with an eXIf chunk and a Display P3 iCCP profile                                     |
+| `images/pattern.jpg`                   | Plain JPEG                                                                                 |
+| `images/portrait-orientation6-p3-gps.jpg` | JPEG tagged orientation 6 with GPS and a P3 profile: the metadata-policy fixture         |
+| `images/pattern.webp`, `pattern-exif.webp` | WebP without and with an EXIF chunk (VP8X layout)                                        |
+| `images/pattern.avif`                  | AVIF produced by the app's own encoder                                                     |
+| `images/pattern.bmp`                   | 24-bit BMP                                                                                 |
+| `images/pattern.ico`                   | Single 32×32 PNG-compressed ICO entry                                                      |
+| `images/static.gif`, `animated.gif`    | Still and two-frame animated GIF (first-frame warning)                                     |
+| `images/pattern.tif`                   | Uncompressed RGBA TIFF                                                                     |
+| `images/shapes.svg`, `unsized.svg`     | SVG with a declared size (and text), and a viewBox-only SVG                                |
 
-Images
+## Hand-picked
 
-- [ ] JPEG with EXIF orientation ≠ 1 (portrait photo shot on a phone)
-- [ ] JPEG tagged Display P3 (colour-management checks)
-- [ ] PNG with alpha (alpha → JPEG fill warning)
-- [ ] HEIC with EXIF orientation ≠ 1
-- [ ] HEIC Live Photo pair (`IMG_xxxx.HEIC` + `IMG_xxxx.MOV`) — the sidecar must be ignored gracefully
-- [ ] Animated GIF and animated WebP (first-frame warning until animation ships)
-- [ ] SVG with an XML prologue and a `<!DOCTYPE>` (sniffing edge cases)
-- [ ] Multi-size ICO
-- [ ] TIFF (decode-only path)
-- [ ] BMP, AVIF, WebP (one each)
+| File                                  | Purpose                                                                           | Source                                                      |
+| ------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `images/pixel.png`                    | 1×1 PNG, baseline detection                                                       | generated                                                   |
+| `images/mislabeled-png.jpg`           | Same bytes named `.jpg`: detection trusts bytes over the extension                | generated                                                   |
+| `images/rainbow-451x461.heic`         | Real HEVC-coded HEIC, opaque                                                      | libheif test data (strukturag/libheif, `tests/data`)        |
+| `images/with-alpha-512x512.heic`      | Real HEIC with an alpha plane                                                     | libheif test data (strukturag/libheif, `tests/data`)        |
 
-Audio
+## Still wanted
 
-- [ ] MP3 with ID3v2 tags and embedded album art (tag preservation)
-- [ ] WAV 16-bit stereo, WAV 24-bit mono
-- [ ] FLAC with tags
-- [ ] M4A (AAC), OGG (Vorbis), Opus, AIFF
+These need a real device and are for manual QA until someone contributes a stripped sample:
 
-Video
-
-- [ ] MOV with H.264 video and rotation metadata (the flagship remux path must keep rotation)
-- [ ] MP4 with H.264 + AAC
-- [ ] MP4 with H.265
-- [ ] WebM (VP9 + Opus)
-- [ ] MKV with two audio tracks and a subtitle track (dropped-track warning)
-- [ ] AVI with a legacy codec (forces a full ffmpeg transcode)
-- [ ] Short clip suitable for video → GIF (≤ 3 s, ≤ 480 px wide)
-
-Generating these locally with ffmpeg/ImageMagick is fine as long as the result exercises the
-property listed. Note the command used in this README next to the file when you add it.
+- [ ] iPhone HEIC with EXIF orientation ≠ 1 and a Display P3 `colr` box (checks that libheif's
+      `irot` handling and the ICC carry-over agree on a real photo)
+- [ ] HEIC Live Photo pair (`IMG_xxxx.HEIC` + `IMG_xxxx.MOV`)
+- [ ] A camera JPEG with a large MakerNote (EXIF rewrite under real-world tag soup)
+- [ ] Animated WebP and APNG
+- [ ] Multi-page and LZW/Deflate-compressed TIFF
+- [ ] Audio and video samples (phases 2 and 3): MP3 with album art, WAV 16/24-bit, FLAC, M4A,
+      OGG, Opus, AIFF, MOV with rotation metadata, MP4 H.264/H.265, WebM, MKV with two audio
+      tracks, AVI with a legacy codec

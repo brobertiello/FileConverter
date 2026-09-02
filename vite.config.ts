@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -13,8 +14,32 @@ const isolationHeaders = {
   'Cross-Origin-Resource-Policy': 'same-origin',
 };
 
+/**
+ * Codec packages locate their .wasm next to their own module URL. Vite's dev-time dependency
+ * pre-bundling would move the JS and break that lookup, so they are excluded from it; the
+ * production build resolves the `new URL(..., import.meta.url)` references into hashed assets.
+ */
+const wasmCodecPackages = [
+  '@jsquash/jpeg',
+  '@jsquash/png',
+  '@jsquash/oxipng',
+  '@jsquash/webp',
+  '@jsquash/avif',
+  '@jsquash/resize',
+  'libheif-js',
+];
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      // UTIF.js wants pako for Deflate-compressed TIFFs; fflate does the job without a second zlib.
+      pako: fileURLToPath(new URL('./src/handlers/image/shared/pako-shim.ts', import.meta.url)),
+    },
+  },
+  optimizeDeps: {
+    exclude: wasmCodecPackages,
+  },
   server: {
     host: '0.0.0.0',
     port: 5173,
@@ -32,6 +57,8 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     target: 'es2022',
+    // libheif is a 1.4 MB lazy chunk by design; do not warn about it on every build.
+    chunkSizeWarningLimit: 1600,
   },
   test: {
     environment: 'node',

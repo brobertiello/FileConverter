@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HANDLER_MANIFESTS } from '../handlers';
-import { planCandidates, resolveCandidates, validTargets } from './planner';
+import { ALL_MANIFESTS } from '../handlers/main';
+import { planCandidates, resolveCandidates, strategyOrderFor, validTargets } from './planner';
 import { HandlerRegistry } from './registry';
 import type { HandlerManifest, LegalGate } from './types';
 
@@ -8,15 +9,16 @@ type Overrides = Partial<HandlerManifest> & Pick<HandlerManifest, 'id' | 'strate
 
 const fake = (overrides: Overrides): HandlerManifest => ({
   label: overrides.id,
-  category: 'image',
-  inputs: ['image/png'],
-  outputs: ['image/jpeg'],
+  category: 'audio',
+  inputs: ['audio/wav'],
+  outputs: ['audio/mpeg'],
   cost: 'light',
   license: 'MIT',
   load: () => Promise.reject(new Error('handlers are never loaded in planner tests')),
   ...overrides,
 });
 
+const WAV_TO_MP3 = { input: 'audio/wav', output: 'audio/mpeg' } as const;
 const PNG_TO_JPEG = { input: 'image/png', output: 'image/jpeg' } as const;
 const ALL_OPEN: Record<LegalGate, boolean> = {
   'hevc-encode': true,
@@ -25,19 +27,36 @@ const ALL_OPEN: Record<LegalGate, boolean> = {
 };
 
 describe('planCandidates', () => {
-  it('orders remux > native > wasm > ffmpeg regardless of registration order', () => {
+  it('orders remux > native > wasm > ffmpeg for audio and video, regardless of registration order', () => {
     const registry = new HandlerRegistry([
       fake({ id: 'ffmpeg', strategy: 'ffmpeg' }),
       fake({ id: 'wasm', strategy: 'wasm' }),
       fake({ id: 'native', strategy: 'native' }),
       fake({ id: 'remux', strategy: 'remux' }),
     ]);
-    expect(planCandidates(registry, PNG_TO_JPEG).map((m) => m.id)).toEqual([
+    expect(planCandidates(registry, WAV_TO_MP3).map((m) => m.id)).toEqual([
       'remux',
       'native',
       'wasm',
       'ffmpeg',
     ]);
+  });
+
+  it('prefers targeted WASM codecs over the browser canvas for images', () => {
+    const image = (overrides: Overrides) =>
+      fake({ category: 'image', inputs: ['image/png'], outputs: ['image/jpeg'], ...overrides });
+    const registry = new HandlerRegistry([
+      image({ id: 'canvas', strategy: 'native', cost: 'trivial' }),
+      image({ id: 'codecs', strategy: 'wasm' }),
+      image({ id: 'ffmpeg', strategy: 'ffmpeg' }),
+    ]);
+    expect(planCandidates(registry, PNG_TO_JPEG).map((m) => m.id)).toEqual([
+      'codecs',
+      'canvas',
+      'ffmpeg',
+    ]);
+    expect(strategyOrderFor('image')).toEqual(['remux', 'wasm', 'native', 'ffmpeg']);
+    expect(strategyOrderFor('video')).toEqual(['remux', 'native', 'wasm', 'ffmpeg']);
   });
 
   it('prefers cheaper handlers within the same strategy, then id for stability', () => {
@@ -46,7 +65,7 @@ describe('planCandidates', () => {
       fake({ id: 'z-trivial', strategy: 'wasm', cost: 'trivial' }),
       fake({ id: 'a-heavy', strategy: 'wasm', cost: 'heavy' }),
     ]);
-    expect(planCandidates(registry, PNG_TO_JPEG).map((m) => m.id)).toEqual([
+    expect(planCandidates(registry, WAV_TO_MP3).map((m) => m.id)).toEqual([
       'z-trivial',
       'a-heavy',
       'b-heavy',
@@ -55,25 +74,25 @@ describe('planCandidates', () => {
 
   it('only returns handlers that cover both the input and the output', () => {
     const registry = new HandlerRegistry([
-      fake({ id: 'png-only', strategy: 'native', outputs: ['image/png'] }),
-      fake({ id: 'jpeg-in', strategy: 'native', inputs: ['image/jpeg'] }),
+      fake({ id: 'wav-only', strategy: 'native', outputs: ['audio/wav'] }),
+      fake({ id: 'mp3-in', strategy: 'native', inputs: ['audio/mpeg'] }),
       fake({ id: 'match', strategy: 'native' }),
     ]);
-    expect(planCandidates(registry, PNG_TO_JPEG).map((m) => m.id)).toEqual(['match']);
+    expect(planCandidates(registry, WAV_TO_MP3).map((m) => m.id)).toEqual(['match']);
   });
 
   it('drops handlers behind a closed legal gate without touching the others', () => {
     const registry = new HandlerRegistry([
-      fake({ id: 'hevc', strategy: 'native', legalGate: 'hevc-encode' }),
+      fake({ id: 'aac', strategy: 'native', legalGate: 'aac-encode' }),
       fake({ id: 'plain', strategy: 'wasm' }),
     ]);
     expect(
-      planCandidates(registry, PNG_TO_JPEG, { gates: { ...ALL_OPEN, 'hevc-encode': false } }).map(
+      planCandidates(registry, WAV_TO_MP3, { gates: { ...ALL_OPEN, 'aac-encode': false } }).map(
         (m) => m.id
       )
     ).toEqual(['plain']);
-    expect(planCandidates(registry, PNG_TO_JPEG, { gates: ALL_OPEN }).map((m) => m.id)).toEqual([
-      'hevc',
+    expect(planCandidates(registry, WAV_TO_MP3, { gates: ALL_OPEN }).map((m) => m.id)).toEqual([
+      'aac',
       'plain',
     ]);
   });
@@ -91,7 +110,7 @@ describe('resolveCandidates', () => {
         probe: () => Promise.reject(new Error('boom')),
       }),
     ]);
-    const viable = await resolveCandidates(registry, PNG_TO_JPEG);
+    const viable = await resolveCandidates(registry, WAV_TO_MP3);
     expect(viable.map((m) => m.id)).toEqual(['probe-ok', 'no-probe']);
   });
 });
@@ -102,24 +121,18 @@ describe('validTargets', () => {
       fake({ id: 'a', strategy: 'native', outputs: ['video/mp4', 'image/webp'] }),
       fake({ id: 'b', strategy: 'wasm', outputs: ['image/avif', 'image/webp'] }),
     ]);
-    expect(validTargets(registry, 'image/png')).toEqual(['image/avif', 'image/webp', 'video/mp4']);
+    expect(validTargets(registry, 'audio/wav')).toEqual(['image/avif', 'image/webp', 'video/mp4']);
   });
 
   it('returns nothing for an input no handler accepts', () => {
     const registry = new HandlerRegistry([fake({ id: 'a', strategy: 'native' })]);
-    expect(validTargets(registry, 'audio/wav')).toEqual([]);
+    expect(validTargets(registry, 'image/png')).toEqual([]);
   });
 
   it('hides targets that are only reachable through a closed gate', () => {
     const registry = new HandlerRegistry([
-      fake({
-        id: 'aac',
-        strategy: 'native',
-        inputs: ['audio/wav'],
-        outputs: ['audio/mp4'],
-        legalGate: 'aac-encode',
-      }),
-      fake({ id: 'opus', strategy: 'native', inputs: ['audio/wav'], outputs: ['audio/opus'] }),
+      fake({ id: 'aac', strategy: 'native', outputs: ['audio/mp4'], legalGate: 'aac-encode' }),
+      fake({ id: 'opus', strategy: 'native', outputs: ['audio/opus'] }),
     ]);
     expect(
       validTargets(registry, 'audio/wav', { gates: { ...ALL_OPEN, 'aac-encode': false } })
@@ -127,15 +140,36 @@ describe('validTargets', () => {
   });
 });
 
-describe('the real handler list', () => {
-  const registry = new HandlerRegistry(HANDLER_MANIFESTS);
+describe('the real handler lists', () => {
+  const worker = new HandlerRegistry(HANDLER_MANIFESTS);
+  const main = new HandlerRegistry(ALL_MANIFESTS);
 
-  it('has unique ids', () => {
-    const ids = HANDLER_MANIFESTS.map((m) => m.id);
+  it('have unique ids and keep main-thread handlers out of the worker list', () => {
+    const ids = ALL_MANIFESTS.map((m) => m.id);
     expect(new Set(ids).size).toBe(ids.length);
+    expect(HANDLER_MANIFESTS.every((m) => m.runsOn !== 'main')).toBe(true);
   });
 
-  it('plans PNG → JPEG onto the native canvas handler', () => {
-    expect(planCandidates(registry, PNG_TO_JPEG)[0]?.id).toBe('canvas-image');
+  it('plan PNG → JPEG onto the codec handler with the canvas as fallback', () => {
+    expect(planCandidates(worker, PNG_TO_JPEG).map((m) => m.id)).toEqual([
+      'image-codecs',
+      'canvas-image',
+    ]);
+  });
+
+  it('offer every image target from a JPEG and only rasters from an SVG', () => {
+    expect(validTargets(main, 'image/jpeg')).toEqual([
+      'image/avif',
+      'image/bmp',
+      'image/gif',
+      'image/x-icon',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ]);
+    expect(validTargets(main, 'image/svg+xml')).toEqual(['image/jpeg', 'image/png', 'image/webp']);
+    expect(planCandidates(main, { input: 'image/svg+xml', output: 'image/png' })[0]?.runsOn).toBe(
+      'main'
+    );
   });
 });

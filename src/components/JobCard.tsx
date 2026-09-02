@@ -1,10 +1,12 @@
 import { motion } from 'motion/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { formatBytes } from '../core/errors';
 import { labelForMime } from '../core/formats';
-import { runJob } from '../core/run';
+import { cancelJob, runJob, selectTarget } from '../core/run';
 import type { ConvertPhase, MimeType } from '../core/types';
 import { useJobs, type Job } from '../store/jobs';
+import { OptionsDrawer } from './OptionsDrawer';
+import { summarizeOptions } from './optionsSummary';
 
 /** Phase labels so long conversions never read as a hang (handoff §9). */
 const PHASE_LABELS: Record<ConvertPhase, string> = {
@@ -27,9 +29,6 @@ function objectUrlFor(blob: Blob): string {
   return url;
 }
 
-const clampRatio = (ratio: number) =>
-  Number.isFinite(ratio) ? Math.min(1, Math.max(0, ratio)) : 0;
-
 function describeDetection(job: Job): string {
   const detection = job.detection;
   if (!detection) return job.status === 'detecting' ? 'detecting…' : 'unrecognized type';
@@ -42,8 +41,8 @@ function describeDetection(job: Job): string {
 }
 
 export function JobCard({ job }: { job: Job }) {
-  const updateJob = useJobs((state) => state.updateJob);
   const removeJob = useJobs((state) => state.removeJob);
+  const [showOptions, setShowOptions] = useState(false);
 
   const resultBlob = job.result?.blob ?? null;
   const resultUrl = resultBlob ? objectUrlFor(resultBlob) : null;
@@ -63,6 +62,9 @@ export function JobCard({ job }: { job: Job }) {
     job.result && job.file.size > 0
       ? ((job.result.blob.size - job.file.size) / job.file.size) * 100
       : null;
+  const ratio = job.progress?.ratio;
+  const indeterminate = ratio === undefined || Number.isNaN(ratio);
+  const summary = summarizeOptions(job);
 
   return (
     <motion.li
@@ -110,7 +112,7 @@ export function JobCard({ job }: { job: Job }) {
             id={`target-${job.id}`}
             data-testid="target-select"
             value={job.target ?? ''}
-            onChange={(event) => updateJob(job.id, { target: event.target.value as MimeType })}
+            onChange={(event) => selectTarget(job.id, event.target.value as MimeType)}
             disabled={busy}
             className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm"
           >
@@ -127,10 +129,38 @@ export function JobCard({ job }: { job: Job }) {
             disabled={!job.target || busy}
             className="btn-primary"
           >
-            {job.status === 'done' || job.status === 'failed' ? 'Convert again' : 'Convert'}
+            {job.status === 'done' || job.status === 'failed' || job.status === 'cancelled'
+              ? 'Convert again'
+              : 'Convert'}
           </button>
+          {busy && (
+            <button
+              type="button"
+              data-testid="cancel-button"
+              onClick={() => cancelJob(job.id)}
+              className="btn-ghost"
+            >
+              Cancel
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="options-toggle"
+            onClick={() => setShowOptions((v) => !v)}
+            className="btn-ghost"
+            aria-expanded={showOptions}
+          >
+            {showOptions ? 'Hide options' : 'Options'}
+          </button>
+          {!showOptions && summary && (
+            <span className="text-xs text-slate-400" data-testid="options-summary">
+              {summary}
+            </span>
+          )}
         </div>
       )}
+
+      {showOptions && job.targets.length > 0 && <OptionsDrawer job={job} />}
 
       {busy && (
         <div className="mt-3">
@@ -140,14 +170,20 @@ export function JobCard({ job }: { job: Job }) {
               : PHASE_LABELS[job.progress?.phase ?? 'loading']}
           </p>
           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-            <motion.div
-              className="h-full bg-sky-400"
-              animate={{ width: `${Math.round(clampRatio(job.progress?.ratio ?? 0) * 100)}%` }}
-              transition={{ ease: 'easeOut', duration: 0.25 }}
-            />
+            {indeterminate ? (
+              <div className="progress-indeterminate h-full w-1/3 rounded-full bg-sky-400" />
+            ) : (
+              <motion.div
+                className="h-full bg-sky-400"
+                animate={{ width: `${Math.round(Math.min(1, Math.max(0, ratio)) * 100)}%` }}
+                transition={{ ease: 'easeOut', duration: 0.25 }}
+              />
+            )}
           </div>
         </div>
       )}
+
+      {job.status === 'cancelled' && <p className="mt-3 text-sm text-slate-400">Cancelled.</p>}
 
       {job.status === 'failed' && job.error && (
         <div
@@ -181,9 +217,15 @@ export function JobCard({ job }: { job: Job }) {
                   {sizeDelta.toFixed(0)}%)
                 </span>
               )}
+              {job.result.dimensions && (
+                <span className="text-slate-400" data-testid="result-dimensions">
+                  {' '}
+                  · {job.result.dimensions.width}×{job.result.dimensions.height}
+                </span>
+              )}
             </p>
             {job.result.warnings.map((warning) => (
-              <p key={warning} className="text-xs text-amber-300/90">
+              <p key={warning} className="text-xs text-amber-300/90" data-testid="result-warning">
                 {warning}
               </p>
             ))}

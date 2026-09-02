@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitDimensions } from './handler';
+import { fitDimensions, fitInSquare } from './resize';
 
 describe('fitDimensions', () => {
   it('returns the source size when no resize is requested', () => {
@@ -28,5 +28,12 @@ describe('fitDimensions', () => {
   it('never enlarges and never returns less than one pixel', () => {
     expect(fitDimensions(100, 50, { maxWidth: 1000 })).toEqual({ width: 100, height: 50 });
     expect(fitDimensions(3, 1, { scale: 0.01 })).toEqual({ width: 1, height: 1 });
+  });
+});
+
+describe('fitInSquare', () => {
+  it('fits the longest side to the box, enlarging when needed', () => {
+    expect(fitInSquare(400, 200, 100)).toEqual({ width: 100, height: 50 });
+    expect(fitInSquare(10, 20, 64)).toEqual({ width: 32, height: 64 });
   });
 });
