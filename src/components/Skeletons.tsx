@@ -39,6 +39,26 @@ export function DeviceSkeleton() {
   );
 }
 
+/** Six rows of chips, like the probes grid. */
+export function ChipsSkeleton() {
+  const counts = [6, 3, 4, 5, 4, 3];
+  return (
+    <div className="flex flex-col gap-3" aria-busy="true">
+      {counts.map((count, row) => (
+        <div key={row} className="flex flex-wrap items-center gap-1.5">
+          <Bar className="h-3 w-24 shrink-0" />
+          {Array.from({ length: count }, (_, i) => (
+            <Bar
+              key={i}
+              className={`h-6 rounded-full ${['w-24', 'w-16', 'w-20', 'w-14', 'w-28', 'w-16'][(i + row) % 6]}`}
+            />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Rows of a table that has not arrived yet. */
 export function TableSkeleton({ rows = 8 }: { rows?: number }) {
   return (

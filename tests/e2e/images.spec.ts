@@ -325,11 +325,13 @@ test.describe('pages', () => {
 
   test('capabilities page probes the main thread and a worker', async ({ page }) => {
     await page.goto('/capabilities');
-    const table = page.getByTestId('capabilities-table');
+    const probes = page.getByTestId('probes-grid');
     await page.getByTestId('tab-probes').click();
-    await expect(table).toBeVisible({ timeout: 30_000 });
-    await expect(table).toContainText('Cross-origin isolated');
-    await expect(table.locator('tbody tr').first()).toContainText('yes');
+    await expect(probes).toBeVisible({ timeout: 30_000 });
+    await expect(probes).toContainText('Cross-origin isolated');
+    await expect(
+      probes.locator('[data-testid="probe-chip"][data-id="cross-origin-isolated"]')
+    ).toHaveAttribute('data-state', 'yes');
     // The device tab reads what the browser exposes and turns it into plain statements.
     await page.getByTestId('tab-device').click();
     await expect(page.getByTestId('device-stats')).toContainText(/cores/i);

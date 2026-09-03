@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { PropertyGlyph, type GlyphName } from '../components/icons';
-import { DeviceSkeleton, TableSkeleton } from '../components/Skeletons';
+import { ProbesGrid } from '../components/ProbesGrid';
+import { ChipsSkeleton, DeviceSkeleton } from '../components/Skeletons';
 import { Tabs } from '../components/Tabs';
 import { probeCapabilities, type Capability } from '../core/capabilities';
 import { describeDevice, type DeviceStats } from '../core/device';
@@ -30,15 +31,6 @@ async function buildReport(): Promise<Report> {
   }
   return { userAgent: navigator.userAgent, device, main, worker, workerError };
 }
-
-const mark = (supported: boolean | undefined) =>
-  supported === undefined ? (
-    <span className="text-slate-600">–</span>
-  ) : supported ? (
-    <span className="text-emerald-300">yes</span>
-  ) : (
-    <span className="text-rose-300">no</span>
-  );
 
 const TONE: Record<Implication['tone'], string> = {
   good: 'bg-emerald-400',
@@ -112,7 +104,6 @@ export function CapabilitiesPage() {
     }
   };
 
-  const workerById = new Map((report?.worker ?? []).map((c) => [c.id, c]));
   const device = report?.device ?? null;
   const readings = device
     ? implications(
@@ -218,39 +209,13 @@ export function CapabilitiesPage() {
 
   const probesTab = report ? (
     <div className="flex flex-col gap-3">
-      <p className="font-mono text-xs text-slate-500" data-testid="user-agent">
-        {report.userAgent}
-      </p>
       {report.workerError && (
         <p className="text-sm text-rose-300">Worker probe failed: {report.workerError}</p>
       )}
-      <div className="card overflow-x-auto px-4 py-2">
-        <table className="w-full text-sm" data-testid="capabilities-table">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="py-1 pr-4">Capability</th>
-              <th className="py-1 pr-4">Main thread</th>
-              <th className="py-1 pr-4">Worker</th>
-              <th className="py-1">Detail</th>
-            </tr>
-          </thead>
-          <tbody>
-            {report.main.map((c) => (
-              <tr key={c.id} className="border-t border-slate-800/80">
-                <td className="py-1 pr-4">{c.label}</td>
-                <td className="py-1 pr-4">{mark(c.supported)}</td>
-                <td className="py-1 pr-4">{mark(workerById.get(c.id)?.supported)}</td>
-                <td className="py-1 font-mono text-xs text-slate-500">
-                  {c.detail ?? workerById.get(c.id)?.detail ?? ''}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ProbesGrid main={report.main} worker={report.worker} userAgent={report.userAgent} />
     </div>
   ) : (
-    <TableSkeleton />
+    <ChipsSkeleton />
   );
 
   return (

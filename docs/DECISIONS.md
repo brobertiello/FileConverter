@@ -355,3 +355,10 @@ open and closed and fade in errors, the properties panel fades its rows in and s
 reasons and eye details, and the capabilities bullets enter one by one. Loading states get
 skeletons shaped like the content ("This device" tiles and bullets, the probe table) so the
 numbers replace placeholders in place. All of it respects reduced-motion through `MotionConfig`.
+
+## D45 — Probes as grouped chips
+
+The 27-row probe table became six rows of chips (Platform, WebCodecs, Video encode, Audio
+encode, Canvas encode, Image decode): a tick or a cross per feature, amber with a "main thread
+only" or "worker only" note when the two probes disagree, the codec string as a tooltip, the
+user agent as one muted line. Same data as before, a third of the height.
