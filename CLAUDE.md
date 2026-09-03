@@ -44,6 +44,9 @@ development plan, architecture notes, decision log, and deployment guide.
 - Video conversions go through `src/handlers/video/shared/`: `inspect` → `plan` (pure, unit-tested:
   copy vs re-encode per track, codec choice, gates) → `convert` (mediabunny `Conversion`) → OPFS or
   memory sink. Sizes are planned in display space because mediabunny rotates before resizing.
+- Audio conversions go through `src/handlers/audio/shared/`: `plan` (pure) → `convert` (mediabunny
+  `Conversion` with the LAME MP3 encoder and the in-house FLAC encoder registered as custom
+  encoders; AIFF bridged through WAV). Tags are kept by default for audio, stripped elsewhere.
 - Planner preference: remux > native > wasm > ffmpeg for audio/video, remux > wasm > native >
   ffmpeg for images, then cheapest. The runner tries candidates in order and falls through when one fails.
 - Two TypeScript programs: `tsconfig.app.json` (DOM lib) and `tsconfig.worker.json` (WebWorker lib).

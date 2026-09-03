@@ -91,6 +91,14 @@ const PREFERRED_TARGETS: Readonly<Record<string, readonly MimeType[]>> = {
   'video/x-matroska': ['video/mp4'],
   'video/webm': ['video/mp4'],
   'video/mp4': ['video/webm'],
+  'audio/mpeg': ['audio/wav'],
+  'audio/wav': ['audio/mpeg'],
+  'audio/flac': ['audio/mpeg'],
+  'audio/mp4': ['audio/mpeg'],
+  'audio/aac': ['audio/mpeg'],
+  'audio/ogg': ['audio/mpeg'],
+  'audio/opus': ['audio/mpeg'],
+  'audio/aiff': ['audio/mpeg'],
 };
 
 /** The target to pre-select for an input: a per-format preference, else the first valid one. */

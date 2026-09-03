@@ -101,12 +101,14 @@ export interface ConvertOptions {
   trim?: TrimOptions;
   /** Video → GIF: frames per second. */
   gifFps?: number;
-  /** Audio: target bitrate in kbps. */
+  /** Audio: target bitrate in kbps for lossy codecs; overrides the quality preset. */
   bitrateKbps?: number;
   /** Audio: target sample rate in Hz. */
   sampleRate?: number;
   /** Audio: channel count. */
   channels?: 1 | 2;
+  /** Audio: PCM sample format for WAV and AIFF output. */
+  pcmFormat?: 's16' | 's24' | 'f32';
 }
 
 export type ConvertPhase =

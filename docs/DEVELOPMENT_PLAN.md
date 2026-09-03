@@ -72,25 +72,33 @@ Deferred
 - AVI and other containers mediabunny cannot demux wait for the ffmpeg phase.
 - Cancelling a remux leaves a partial OPFS file until the next page load purges it.
 
-## Phase 3 — Audio
+## Phase 3 — Audio ✅ (2026-09-02)
 
-Goal: every audio row, with tags preserved, plus video → audio extraction.
+Shipped
 
-- `wav-writer`, `aiff-writer` (hand-written headers, zero deps) fed by `decodeAudioData` or
-  mediabunny's audio decode.
-- `mp3-encode` via `@mediabunny/mp3-encoder` (LAME WASM, maintained) rather than the unmaintained
-  `lamejs`; CBR/VBR presets.
-- `webcodecs-audio`: Opus (royalty-free default), AAC/M4A behind `aac-encode`, FLAC where
-  `AudioEncoder` supports it; ffmpeg fallback for FLAC elsewhere.
-- Tag and album-art preservation through mediabunny metadata; `music-metadata` if reading needs more.
-- Video → audio: mediabunny demux feeding the audio handlers (covers MP4 → MP3). The phase 2
-  `Conversion` plumbing already handles `video: { discard: true }`, so this is mostly output
-  formats (`Mp3OutputFormat`, `WavOutputFormat`, `OggOutputFormat`, audio-only MP4) plus options.
+- Inputs: MP3, WAV, FLAC, M4A/AAC, OGG (Vorbis), Opus, AIFF, plus the audio track of MP4, MOV,
+  WebM and MKV. Outputs: MP3, WAV, FLAC, M4A, AAC (ADTS), Opus (Ogg), AIFF.
+- `mediabunny-audio-remux` copies packets when the target implies the source codec (MP4 → M4A,
+  WebM → .opus, WAV → WAV/AIFF at native depth); `mediabunny-audio` decodes and re-encodes
+  otherwise: AAC and Opus through WebCodecs, MP3 through `@mediabunny/mp3-encoder` (LAME), FLAC
+  through a FLAC encoder written in TypeScript for this project (no browser has a native one),
+  PCM for WAV/AIFF at 16/24-bit or 32-bit float. A pure, unit-tested planner decides per file;
+  the `aac-encode` gate applies to M4A/AAC output.
+- Tags and album art are kept by default (the handoff's audio policy) and dropped with "Strip
+  everything" or the privacy switch; they travel through mediabunny's tag support (ID3, MP4
+  ilst, Vorbis comments, FLAC, ID3-in-WAV).
+- AIFF is bridged through WAV in both directions with a small pure module.
+- Options: bitrate presets, sample rate, channels, PCM format, trim. Sensible defaults
+  (WAV → MP3, everything else → MP3, MP3 → WAV).
+- Audio fixtures generated in the browser (WAV, tagged WAV with cover art, M4A, Opus, AIFF) and
+  through the app (MP3, FLAC); nine Playwright scenarios including a lossless check that decodes
+  the FLAC output back to the source samples.
 
-Dependencies: `@mediabunny/mp3-encoder`, possibly `music-metadata`.
+Deferred
 
-Acceptance: MP3 with album art → FLAC keeps the art; WAV → Opus and → MP3 work in Firefox and
-Chromium; MP4 → MP3 works; sample-rate and channel options are honoured.
+- Variable-bitrate MP3: mediabunny's Conversion API does not expose `bitrateMode`; CBR only.
+- Vorbis output (no encoder in WebCodecs); OGG input is decode-only.
+- AIFF tags (no standard place for them); the app says so.
 
 ## Phase 4 — ffmpeg.wasm fallback and limits
 

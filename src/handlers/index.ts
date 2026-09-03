@@ -1,4 +1,5 @@
 import type { HandlerManifest } from '../core/types';
+import { audioRemuxManifest, audioTranscodeManifest } from './audio/mediabunny/manifest';
 import { canvasImageManifest } from './image/canvas/manifest';
 import { imageCodecsManifest } from './image/codecs/manifest';
 import { videoGifManifest } from './video/gif/manifest';
@@ -18,4 +19,6 @@ export const HANDLER_MANIFESTS: readonly HandlerManifest[] = [
   videoRemuxManifest,
   videoTranscodeManifest,
   videoGifManifest,
+  audioRemuxManifest,
+  audioTranscodeManifest,
 ];

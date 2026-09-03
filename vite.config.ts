@@ -27,6 +27,7 @@ const wasmCodecPackages = [
   '@jsquash/avif',
   '@jsquash/resize',
   'libheif-js',
+  '@mediabunny/mp3-encoder',
 ];
 
 export default defineConfig({

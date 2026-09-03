@@ -170,13 +170,25 @@ describe('the real handler lists', () => {
     expect(
       planCandidates(worker, { input: 'video/mp4', output: 'image/gif' }).map((m) => m.id)
     ).toEqual(['video-gif']);
+    // Royalty-free targets first (alphabetical by label), then the rest; audio extraction included.
     expect(validTargets(main, 'video/mp4')).toEqual([
+      'audio/aiff',
+      'audio/flac',
       'image/gif',
       'video/x-matroska',
+      'audio/mpeg',
+      'audio/opus',
+      'audio/wav',
       'video/webm',
+      'audio/aac',
+      'audio/mp4',
       'video/quicktime',
       'video/mp4',
     ]);
+    expect(
+      planCandidates(worker, { input: 'video/mp4', output: 'audio/mpeg' }).map((m) => m.id)
+    ).toEqual(['mediabunny-audio-remux', 'mediabunny-audio']);
+    expect(preferredTarget('audio/wav', validTargets(main, 'audio/wav'))).toBe('audio/mpeg');
   });
 
   it('pre-select sensible targets', () => {

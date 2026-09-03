@@ -39,6 +39,22 @@ them; regenerate in Chrome if a Linux build refuses).
 | `video/clip-vp9.webm`        | VP9 + Opus WebM (decodable in every Chromium build)            |
 | `video/clip-two-audio.mkv`   | VP9 + two Opus tracks in Matroska                              |
 
+## Audio (`npm run fixtures`)
+
+`tests/generate/make-audio-fixtures.spec.ts` synthesises a one-second stereo tone (440 Hz left,
+554 Hz right, a click at 0.5 s) and muxes it with mediabunny in the browser, then runs two files
+through the app so the shipped encoders produce the MP3 and FLAC samples.
+
+| File                        | Purpose                                                    |
+| --------------------------- | ---------------------------------------------------------- |
+| `audio/tone.wav`            | 16-bit stereo PCM                                          |
+| `audio/tone-tagged.wav`     | Same, with ID3 tags and a PNG cover in the WAV             |
+| `audio/tone-art.m4a`        | AAC with tags and cover art (needs an AAC encoder to regen) |
+| `audio/tone.opus`           | Opus in Ogg with tags                                      |
+| `audio/tone.aiff`           | Derived from `tone.wav` by the AIFF writer                  |
+| `audio/tone-tagged.mp3`     | LAME MP3 produced by the app from `tone-tagged.wav`         |
+| `audio/tone.flac`           | FLAC produced by the app's own encoder from `tone.wav`      |
+
 ## Hand-picked
 
 | File                                  | Purpose                                                                           | Source                                                      |

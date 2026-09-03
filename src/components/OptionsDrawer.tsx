@@ -13,7 +13,13 @@ import { DEFAULT_JPEG_QUALITY } from '../handlers/image/shared/encoders/jpeg';
 import { DEFAULT_WEBP_QUALITY } from '../handlers/image/shared/encoders/webp';
 import { useJobs, type Job } from '../store/jobs';
 import {
+  AUDIO_BITRATES,
+  AUDIO_DEFAULT_BITRATE,
+  AUDIO_TARGET_SET,
+  LOSSY_AUDIO_TARGETS,
   LOSSY_TARGETS,
+  PCM_TARGETS,
+  SAMPLE_RATES,
   VIDEO_CODEC_CHOICES,
   VIDEO_INPUTS,
   VIDEO_TARGETS,
@@ -76,8 +82,10 @@ export function OptionsDrawer({ job }: { job: Job }) {
   };
 
   const isVideoTarget = VIDEO_TARGETS.has(target);
+  const isAudioTarget = AUDIO_TARGET_SET.has(target);
   const isVideoInput = input !== null && VIDEO_INPUTS.has(input);
   const isGifFromVideo = target === 'image/gif' && isVideoInput;
+  const isTimeBased = isVideoTarget || isAudioTarget || isGifFromVideo;
   const quality = Math.round((options.quality ?? DEFAULT_QUALITY[target] ?? 0.7) * 100);
   const mode: ResizeMode = resizeMode(options);
   const idFor = (name: string) => `${job.id}-${name}`;
@@ -179,6 +187,82 @@ export function OptionsDrawer({ job }: { job: Job }) {
         </>
       )}
 
+      {isAudioTarget && (
+        <>
+          {LOSSY_AUDIO_TARGETS.has(target) && (
+            <label className="flex flex-col gap-1 text-slate-300">
+              <span>Bitrate</span>
+              <select
+                className={inputClass}
+                data-testid="audio-bitrate"
+                value={options.bitrateKbps ?? AUDIO_DEFAULT_BITRATE[target] ?? 192}
+                onChange={(e) => set({ bitrateKbps: Number(e.target.value) })}
+              >
+                {(AUDIO_BITRATES[target] ?? [128, 192, 256]).map((kbps) => (
+                  <option key={kbps} value={kbps}>
+                    {kbps} kbps{kbps === AUDIO_DEFAULT_BITRATE[target] ? ' (default)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {PCM_TARGETS.has(target) && (
+            <label className="flex flex-col gap-1 text-slate-300">
+              <span>Sample format</span>
+              <select
+                className={inputClass}
+                data-testid="pcm-format"
+                value={options.pcmFormat ?? ''}
+                onChange={(e) =>
+                  set({ pcmFormat: (e.target.value || undefined) as ConvertOptions['pcmFormat'] })
+                }
+              >
+                <option value="">Keep the source depth (16-bit for compressed sources)</option>
+                <option value="s16">16-bit</option>
+                <option value="s24">24-bit</option>
+                {target === 'audio/wav' && <option value="f32">32-bit float</option>}
+              </select>
+            </label>
+          )}
+          <label className="flex flex-col gap-1 text-slate-300">
+            <span>Sample rate</span>
+            <select
+              className={inputClass}
+              data-testid="sample-rate"
+              value={options.sampleRate ?? ''}
+              onChange={(e) => set({ sampleRate: numberOrUndefined(e.target.value) })}
+            >
+              <option value="">Keep</option>
+              {SAMPLE_RATES.map((rate) => (
+                <option key={rate} value={rate}>
+                  {rate / 1000} kHz
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-slate-300">
+            <span>Channels</span>
+            <select
+              className={inputClass}
+              data-testid="channels"
+              value={options.channels ?? ''}
+              onChange={(e) =>
+                set({
+                  channels: (numberOrUndefined(e.target.value) as 1 | 2 | undefined) ?? undefined,
+                })
+              }
+            >
+              <option value="">Keep</option>
+              <option value="2">Stereo</option>
+              <option value="1">Mono</option>
+            </select>
+          </label>
+          {isVideoInput && (
+            <p className="text-xs text-slate-500 sm:col-span-2">Only the audio track is kept.</p>
+          )}
+        </>
+      )}
+
       {isGifFromVideo && (
         <label className="flex flex-col gap-1 text-slate-300">
           <span>Frames per second</span>
@@ -194,7 +278,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
         </label>
       )}
 
-      {(isVideoTarget || isGifFromVideo) && (
+      {isTimeBased && (
         <div className="flex flex-col gap-1 text-slate-300">
           <span>Trim (seconds)</span>
           <div className="flex items-center gap-2">
@@ -286,6 +370,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
           />
         </label>
       ) : (
+        !isAudioTarget &&
         (!isVideoTarget || reencode) && (
           <div className="flex flex-col gap-1 text-slate-300">
             <label htmlFor={idFor('resize')}>Resize</label>
@@ -374,32 +459,49 @@ export function OptionsDrawer({ job }: { job: Job }) {
         </label>
       )}
 
-      {(IMAGE_METADATA_CAPABLE.has(target) || isVideoTarget) && (
+      {(IMAGE_METADATA_CAPABLE.has(target) || isVideoTarget || isAudioTarget) && (
         <div className="flex flex-col gap-1 text-slate-300">
           <label htmlFor={idFor('metadata')}>Metadata</label>
-          <select
-            id={idFor('metadata')}
-            className={inputClass}
-            data-testid="metadata-select"
-            disabled={stripAll}
-            value={stripAll ? 'strip' : (options.metadata ?? 'strip')}
-            onChange={(e) =>
-              set({ metadata: e.target.value === 'keep' ? 'keep' : undefined, keepGps: undefined })
-            }
-          >
-            <option value="strip">Strip everything (default)</option>
-            <option value="keep">
-              {isVideoTarget
-                ? 'Keep container tags (title, artist, comments)'
-                : 'Keep camera and date info, remove location'}
-            </option>
-          </select>
+          {isAudioTarget ? (
+            <select
+              id={idFor('metadata')}
+              className={inputClass}
+              data-testid="metadata-select"
+              disabled={stripAll}
+              value={stripAll ? 'strip' : (options.metadata ?? 'keep')}
+              onChange={(e) => set({ metadata: e.target.value === 'strip' ? 'strip' : undefined })}
+            >
+              <option value="keep">Keep tags and artwork (default)</option>
+              <option value="strip">Strip everything</option>
+            </select>
+          ) : (
+            <select
+              id={idFor('metadata')}
+              className={inputClass}
+              data-testid="metadata-select"
+              disabled={stripAll}
+              value={stripAll ? 'strip' : (options.metadata ?? 'strip')}
+              onChange={(e) =>
+                set({
+                  metadata: e.target.value === 'keep' ? 'keep' : undefined,
+                  keepGps: undefined,
+                })
+              }
+            >
+              <option value="strip">Strip everything (default)</option>
+              <option value="keep">
+                {isVideoTarget
+                  ? 'Keep container tags (title, artist, comments)'
+                  : 'Keep camera and date info, remove location'}
+              </option>
+            </select>
+          )}
           {stripAll && (
             <span className="text-xs text-slate-500">
               Overridden by the privacy switch in the header.
             </span>
           )}
-          {!stripAll && !isVideoTarget && options.metadata === 'keep' && (
+          {!stripAll && !isVideoTarget && !isAudioTarget && options.metadata === 'keep' && (
             <label className="flex items-center gap-2 text-xs text-amber-200/90">
               <input
                 type="checkbox"

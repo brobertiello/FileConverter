@@ -133,6 +133,31 @@ blob → inspect     codecs, stored frame size + rotation flag, decodability, du
   them through.
 - `gif.ts` iterates `CanvasSink` frames at the chosen fps and quantises each with gifenc.
 
+## The audio pipeline (`src/handlers/audio/`)
+
+Audio reuses the video plumbing (mediabunny `Input`, `Conversion`, the OPFS/memory sink) with
+its own pure planner (`shared/plan.ts`): copy the packets when the target format implies the
+source codec and nothing was asked to change; otherwise decode and re-encode with the codec the
+target implies (MP3 for `.mp3`, AAC for M4A/ADTS, Opus for `.opus`, FLAC, PCM at a chosen depth
+for WAV and AIFF). MP3-specific constraints (MPEG sample rates, two channels) are fixed up with
+warnings. Video inputs contribute their primary audio track only.
+
+Two encoders are registered with mediabunny as custom encoders: `@mediabunny/mp3-encoder` (LAME
+in WASM, in its own nested worker) and `flac/stream-encoder.ts`, a FLAC encoder written for this
+project because no browser exposes a native one through WebCodecs. It uses fixed predictors
+(orders 0–4), Rice-coded residuals with a partition search, and left/side, right/side, mid/side
+stereo decorrelation; no LPC, so output is a few percent larger than libFLAC's but fully
+standard. Its unit test decodes every frame back with an independent reference decoder and
+checks sync codes, CRC-8, CRC-16, and sample-exact reconstruction; the e2e test decodes the
+app's FLAC output with the browser and compares it to the WAV source.
+
+AIFF has no mediabunny support, so `shared/aiff.ts` rewrites AIFF ↔ WAV (byte order, the
+80-bit extended sample rate, signed/unsigned 8-bit) before and after the conversion.
+
+Tags and artwork are kept by default for audio (handoff §6) and stripped on request or by the
+privacy switch; mediabunny reads and writes ID3, MP4 `ilst`, Vorbis comments, FLAC metadata,
+and ID3-in-WAV.
+
 ## Detection (`src/core/detect.ts`)
 
 `file-type` on the bytes → SVG text sniff → extension fallback, in that order. The result keeps

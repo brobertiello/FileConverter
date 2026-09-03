@@ -26,6 +26,7 @@ Update this table in the same change that adds or removes a runtime dependency.
 | gifenc                        | GIF and video→GIF encode                  | MIT                    | —                                                          |
 | utif                          | TIFF decode                               | MIT                    | —                                                          |
 | mediabunny                    | demux, remux, mux, WebCodecs conversion   | MPL-2.0                | —                                                          |
+| @mediabunny/mp3-encoder       | MP3 encode                                | MPL-2.0                | LAME (LGPL-2.1), loaded as a separate lazy chunk           |
 
 Notes
 
@@ -38,12 +39,10 @@ Notes
 
 ## Planned (verify the exact license of the version you install)
 
-| Package                       | Purpose                               | License of the wrapper | Bundled native code                                                       |
-| ----------------------------- | ------------------------------------- | ---------------------- | ------------------------------------------------------------------------- |
-| mediabunny                    | demux, remux, mux; WebCodecs pipeline | MPL-2.0                | —                                                                         |
-| @mediabunny/mp3-encoder       | MP3 encode                            | MPL-2.0                | LAME (LGPL-2.1)                                                           |
-| @ffmpeg/ffmpeg, @ffmpeg/util  | ffmpeg.wasm loader                    | MIT                    | —                                                                         |
-| @ffmpeg/core-mt, @ffmpeg/core | ffmpeg.wasm binaries                  | MIT loader             | FFmpeg with x264/x265 (**GPL-2.0+**); LGPL variant available without them |
+| Package                       | Purpose              | License of the wrapper | Bundled native code                                                       |
+| ----------------------------- | -------------------- | ---------------------- | ------------------------------------------------------------------------- |
+| @ffmpeg/ffmpeg, @ffmpeg/util  | ffmpeg.wasm loader   | MIT                    | —                                                                         |
+| @ffmpeg/core-mt, @ffmpeg/core | ffmpeg.wasm binaries | MIT loader             | FFmpeg with x264/x265 (**GPL-2.0+**); LGPL variant available without them |
 
 - Bundling the GPL ffmpeg core is what makes the whole distributed work GPL-family; AGPL-3.0 is
   compatible and is the project license. Switching to the LGPL core would allow a permissive

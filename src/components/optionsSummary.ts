@@ -13,6 +13,37 @@ export const VIDEO_TARGETS: ReadonlySet<string> = new Set([
   'video/x-matroska',
 ]);
 export const VIDEO_INPUTS: ReadonlySet<string> = VIDEO_TARGETS;
+export const AUDIO_TARGET_SET: ReadonlySet<string> = new Set([
+  'audio/mpeg',
+  'audio/wav',
+  'audio/flac',
+  'audio/mp4',
+  'audio/aac',
+  'audio/opus',
+  'audio/aiff',
+]);
+export const LOSSY_AUDIO_TARGETS: ReadonlySet<string> = new Set([
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/aac',
+  'audio/opus',
+]);
+export const PCM_TARGETS: ReadonlySet<string> = new Set(['audio/wav', 'audio/aiff']);
+
+/** Bitrate choices per lossy audio target, in kbps. */
+export const AUDIO_BITRATES: Readonly<Record<string, readonly number[]>> = {
+  'audio/mpeg': [96, 128, 160, 192, 256, 320],
+  'audio/mp4': [96, 128, 160, 192, 256],
+  'audio/aac': [96, 128, 160, 192, 256],
+  'audio/opus': [48, 64, 96, 128, 160, 192],
+};
+export const AUDIO_DEFAULT_BITRATE: Readonly<Record<string, number>> = {
+  'audio/mpeg': 192,
+  'audio/mp4': 192,
+  'audio/aac': 192,
+  'audio/opus': 128,
+};
+export const SAMPLE_RATES = [48000, 44100, 32000, 22050, 16000, 8000] as const;
 
 export interface CodecChoice {
   value: VideoCodecChoice;
@@ -98,12 +129,25 @@ export function summarizeOptions(job: Job): string {
   const { options, target } = job;
   const parts: string[] = [];
   const video = target !== null && VIDEO_TARGETS.has(target);
+  const audio = target !== null && AUDIO_TARGET_SET.has(target);
   if (video) {
     if (options.videoCodec) parts.push(CODEC_SHORT_LABELS[options.videoCodec]);
     if (options.videoBitrateKbps) parts.push(`${options.videoBitrateKbps} kbps`);
     else if (options.quality !== undefined)
       parts.push(`Re-encode Q${Math.round(options.quality * 100)}`);
     if (options.frameRate) parts.push(`${options.frameRate} fps`);
+  } else if (audio) {
+    if (options.bitrateKbps) parts.push(`${options.bitrateKbps} kbps`);
+    if (options.sampleRate) parts.push(`${options.sampleRate / 1000} kHz`);
+    if (options.channels) parts.push(options.channels === 1 ? 'Mono' : 'Stereo');
+    if (options.pcmFormat)
+      parts.push(
+        options.pcmFormat === 'f32'
+          ? '32-bit float'
+          : options.pcmFormat === 's24'
+            ? '24-bit'
+            : '16-bit'
+      );
   } else if (target && LOSSY_TARGETS.has(target)) {
     if (options.lossless) parts.push('Lossless');
     else if (options.quality !== undefined)
@@ -122,8 +166,11 @@ export function summarizeOptions(job: Job): string {
       `Trim ${options.trim.start ?? 0}s–${options.trim.end !== undefined ? `${options.trim.end}s` : 'end'}`
     );
   }
-  if (options.metadata === 'keep')
+  if (audio) {
+    if (options.metadata === 'strip') parts.push('Strip tags');
+  } else if (options.metadata === 'keep') {
     parts.push(video ? 'Keep tags' : options.keepGps ? 'Keep EXIF + GPS' : 'Keep EXIF');
+  }
   if (options.icoSizes && options.icoSizes.length) {
     parts.push(`Sizes ${[...options.icoSizes].sort((a, b) => a - b).join('/')}`);
   }

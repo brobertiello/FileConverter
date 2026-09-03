@@ -88,7 +88,7 @@ export async function encodableCodecs(
   return { video, audio };
 }
 
-function describeDiscard(d: DiscardedTrack): string | null {
+export function describeDiscard(d: DiscardedTrack): string | null {
   const kind = d.track.isVideoTrack() ? 'video' : d.track.isAudioTrack() ? 'audio' : 'subtitle';
   switch (d.reason) {
     case 'discarded_by_user':

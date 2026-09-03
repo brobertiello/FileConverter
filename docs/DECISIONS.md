@@ -176,3 +176,28 @@ Learned from the Playwright run against the rotated MOV fixture, not from the do
 The first valid target (royalty-free, alphabetical) made a MOV default to GIF and a JPEG to
 AVIF. `preferredTarget` in the planner now pre-selects what people usually want: MOV/MKV/WebM →
 MP4, MP4 → WebM, HEIC → JPEG, SVG → PNG, PNG/JPEG → WebP. The full list is still one click away.
+
+## D26 — A FLAC encoder written in TypeScript
+
+No browser exposes a FLAC encoder through WebCodecs, and the WASM options either carry GPL
+terms (`flac.wasm`) or ship as Emscripten UMD bundles whose file lookup fights the worker
+bundling (`libflacjs`). FLAC's fixed-predictor subset is small: `src/handlers/audio/flac/
+stream-encoder.ts` implements fixed predictors 0–4, Rice-coded residuals with a partition
+search, stereo decorrelation, and the frame CRCs in a few hundred lines, and plugs into
+mediabunny as a custom encoder so `Conversion` handles the container, tags and artwork. Output is
+a few percent larger than libFLAC's (no LPC) but standard and lossless, which the unit test
+proves with an independent reference decoder and the e2e test proves by decoding in the browser.
+
+## D27 — Audio keeps tags by default
+
+The handoff's metadata policy strips image and container metadata by default but preserves audio
+tags and album art. The drawer therefore defaults to "Keep tags and artwork" for audio targets
+and to "Strip" everywhere else; the privacy switch still overrides everything. AIFF has no
+standard tag block, so it drops them and says so.
+
+## D28 — AIFF is bridged through WAV
+
+mediabunny reads and writes WAV but not AIFF. Rather than a third input path, AIFF input is
+rewritten to WAV in memory (byte order, 80-bit sample rate, signed 8-bit) and AIFF output is a WAV
+conversion rewritten afterwards. Both directions are pure functions with round-trip unit tests,
+and every other option (rate, channels, depth, trim) comes for free.

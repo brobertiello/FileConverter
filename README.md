@@ -11,7 +11,7 @@ A portfolio project by Brandon Robertiello. Free software under the AGPL-3.0.
 
 ## Status
 
-Phases 1 and 2 are complete.
+Phases 1 to 3 are complete.
 
 - **Images**: JPEG, PNG, WebP, AVIF, GIF, BMP, TIFF, HEIC/HEIF, ICO and SVG in; JPEG, PNG, WebP,
   AVIF, GIF, BMP and ICO out, with quality/effort/resize options and a privacy-first metadata
@@ -19,16 +19,20 @@ Phases 1 and 2 are complete.
 - **Video**: MP4, MOV, WebM and MKV in and out. Streams are copied without re-encoding whenever
   the target container can hold them (MOV → MP4 takes seconds, losslessly); otherwise WebCodecs
   re-encodes with a chosen codec, quality, size, frame rate, and trim. Video → GIF too.
+- **Audio**: MP3, WAV, FLAC, M4A/AAC, OGG, Opus and AIFF in, plus the audio of any video; MP3,
+  WAV, FLAC, M4A, AAC, Opus and AIFF out, with tags and album art kept by default. MP3 comes from
+  LAME, FLAC from an encoder written for this project, AAC and Opus from WebCodecs.
 - Batch download as ZIP, a capabilities page, and a "how it works" page.
 
-Audio is next; see `docs/DEVELOPMENT_PLAN.md`.
+The ffmpeg.wasm fallback and launch polish are next; see `docs/DEVELOPMENT_PLAN.md`.
 
 ## Stack
 
 React 19 · TypeScript 5.9 · Vite 8 · Tailwind 4 · Motion (Framer Motion) · React Router ·
 Zustand · Comlink · file-type · fflate. Image codecs: jSquash (MozJPEG, libwebp, libaom,
-lodepng + oxipng, resize), libheif-js, UTIF, gifenc. Video: mediabunny over WebCodecs. Later
-phases add audio encoders and ffmpeg.wasm as the last resort.
+lodepng + oxipng, resize), libheif-js, UTIF, gifenc. Video and audio: mediabunny over WebCodecs,
+plus `@mediabunny/mp3-encoder` (LAME) and an in-house FLAC encoder. ffmpeg.wasm arrives later as
+the last resort.
 
 ## Getting started
 
@@ -78,6 +82,10 @@ src/
       shared/     inspect, plan (pure), convert (mediabunny Conversion), gif, OPFS output sink
       mediabunny/ remux and transcode handlers
       gif/        video → GIF handler
+    audio/
+      shared/     plan (pure), convert (mediabunny Conversion), AIFF ↔ WAV bridge
+      flac/       the TypeScript FLAC encoder and its mediabunny registration
+      mediabunny/ copy and encode handlers
   config/
     legal.ts      legalGate switches for patent-murky capabilities
     limits.ts     size thresholds and pool sizing
