@@ -23,13 +23,13 @@ export function ConvertPage() {
   return (
     <>
       <section className="flex flex-col gap-4" data-testid="hero">
-        <p className="flex items-center gap-2 text-sm font-semibold text-slate-300">
-          <Brand className="size-6" />
-          Convert
-        </p>
-        <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-          Convert files without uploading them.
-        </h1>
+        <div className="flex items-center gap-3">
+          <Brand className="size-8 shrink-0 sm:size-9" />
+          <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+            Convert files <strong className="font-extrabold text-white">without uploading</strong>{' '}
+            them.
+          </h1>
+        </div>
         <p className="max-w-2xl text-pretty text-slate-400">
           Images, audio and video, converted by your own browser. No account, no queue, and nothing
           leaves your device.

@@ -88,6 +88,9 @@ export function DropZone() {
         <span className="text-sm text-slate-400">
           or click to browse, or paste from your clipboard
         </span>
+        <span className="mt-1 text-xs text-slate-500" data-testid="drop-zone-privacy">
+          Your files never leave this device. Nothing is uploaded, to us or to anyone else.
+        </span>
       </span>
       <input
         ref={inputRef}
