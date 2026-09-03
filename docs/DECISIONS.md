@@ -363,5 +363,8 @@ encode, Canvas encode, Image decode): a tick or a cross per feature, amber with 
 only" or "worker only" note when the two probes disagree, the codec string as a tooltip, the
 user agent as one muted line. Same data as before, a third of the height.
 
-The Converters tab followed the same day: one compact card per handler with an engine dot, a
-worker or main-thread tag, and its inputs and outputs as format names rather than MIME strings.
+The Converters tab followed the same day: one compact card per handler with an engine dot and
+its inputs and outputs as format names rather than MIME strings. A stack of ten still scrolled
+the modal, so the cards sit in three columns by media type (Images, Audio, Video); only the
+three main-thread handlers carry a tag, since a worker is the default. On a 768 px-tall
+viewport the whole tab fits without scrolling.

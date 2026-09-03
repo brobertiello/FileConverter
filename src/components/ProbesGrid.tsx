@@ -93,50 +93,55 @@ export function ProbesGrid({
 }) {
   const workerById = new Map((worker ?? []).map((c) => [c.id, c]));
   return (
-    <div className="flex flex-col gap-3" data-testid="probes-grid">
+    <div className="flex flex-col gap-4" data-testid="probes-grid">
       {GROUPS.map((group) => {
         const items = main.filter((c) => group.pick(c.id));
         if (items.length === 0) return null;
         return (
-          <div key={group.title} className="flex flex-wrap items-center gap-1.5">
-            <span className="section-label inline-flex w-32 shrink-0 items-center gap-1.5">
+          <div
+            key={group.title}
+            className="flex flex-col gap-1.5 sm:grid sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-x-2"
+          >
+            <span className="section-label inline-flex items-center gap-1.5 sm:pt-1.5">
               <PropertyGlyph icon={group.icon} className="size-3.5 text-slate-500" />
               {group.title}
             </span>
-            {items.map((c) => {
-              const inWorker = worker ? workerById.get(c.id)?.supported : undefined;
-              const state: State =
-                c.supported && (inWorker ?? true)
-                  ? 'yes'
-                  : c.supported || inWorker
-                    ? 'partial'
-                    : 'no';
-              const scope =
-                state === 'partial' ? (c.supported ? 'main thread only' : 'worker only') : null;
-              const detail = inlineDetail(c);
-              const tooltip = [c.label, c.detail ?? workerById.get(c.id)?.detail, scope]
-                .filter(Boolean)
-                .join(' · ');
-              return (
-                <span
-                  key={c.id}
-                  data-testid="probe-chip"
-                  data-id={c.id}
-                  data-state={state}
-                  title={tooltip}
-                  className={`pill ${CHIP[state]}`}
-                >
-                  <Mark state={state} />
-                  {shortName(c)}
-                  {detail && <span className="text-slate-400">{detail}</span>}
-                  {scope && (
-                    <span className="text-[0.6rem] tracking-wide text-amber-300/80 uppercase">
-                      {scope}
-                    </span>
-                  )}
-                </span>
-              );
-            })}
+            <div className="flex flex-wrap gap-x-1.5 gap-y-2">
+              {items.map((c) => {
+                const inWorker = worker ? workerById.get(c.id)?.supported : undefined;
+                const state: State =
+                  c.supported && (inWorker ?? true)
+                    ? 'yes'
+                    : c.supported || inWorker
+                      ? 'partial'
+                      : 'no';
+                const scope =
+                  state === 'partial' ? (c.supported ? 'main thread only' : 'worker only') : null;
+                const detail = inlineDetail(c);
+                const tooltip = [c.label, c.detail ?? workerById.get(c.id)?.detail, scope]
+                  .filter(Boolean)
+                  .join(' · ');
+                return (
+                  <span
+                    key={c.id}
+                    data-testid="probe-chip"
+                    data-id={c.id}
+                    data-state={state}
+                    title={tooltip}
+                    className={`pill ${CHIP[state]}`}
+                  >
+                    <Mark state={state} />
+                    {shortName(c)}
+                    {detail && <span className="text-slate-400">{detail}</span>}
+                    {scope && (
+                      <span className="text-[0.6rem] tracking-wide text-amber-300/80 uppercase">
+                        {scope}
+                      </span>
+                    )}
+                  </span>
+                );
+              })}
+            </div>
           </div>
         );
       })}

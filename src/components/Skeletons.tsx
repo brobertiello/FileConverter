@@ -43,16 +43,21 @@ export function DeviceSkeleton() {
 export function ChipsSkeleton() {
   const counts = [6, 3, 4, 5, 4, 3];
   return (
-    <div className="flex flex-col gap-3" aria-busy="true">
+    <div className="flex flex-col gap-4" aria-busy="true">
       {counts.map((count, row) => (
-        <div key={row} className="flex flex-wrap items-center gap-1.5">
-          <Bar className="h-3 w-24 shrink-0" />
-          {Array.from({ length: count }, (_, i) => (
-            <Bar
-              key={i}
-              className={`h-6 rounded-full ${['w-24', 'w-16', 'w-20', 'w-14', 'w-28', 'w-16'][(i + row) % 6]}`}
-            />
-          ))}
+        <div
+          key={row}
+          className="flex flex-col gap-1.5 sm:grid sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-x-2"
+        >
+          <Bar className="h-3 w-24 sm:mt-1.5" />
+          <div className="flex flex-wrap gap-x-1.5 gap-y-2">
+            {Array.from({ length: count }, (_, i) => (
+              <Bar
+                key={i}
+                className={`h-6 rounded-full ${['w-24', 'w-16', 'w-20', 'w-14', 'w-28', 'w-16'][(i + row) % 6]}`}
+              />
+            ))}
+          </div>
         </div>
       ))}
     </div>
