@@ -1,4 +1,4 @@
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { downloadBlob, zipResults } from '../core/download';
 import { runAll } from '../core/run';
@@ -75,17 +75,24 @@ export function JobList() {
             <PrivacySwitch />
           </div>
           <div className="flex flex-wrap gap-2">
-            {done.length >= 2 && (
-              <button
-                type="button"
-                data-testid="download-all"
-                onClick={() => void downloadAll()}
-                disabled={zipping}
-                className="btn-outline"
-              >
-                {zipping ? 'Zipping…' : `Download all (${done.length}) as ZIP`}
-              </button>
-            )}
+            <AnimatePresence initial={false}>
+              {done.length >= 2 && (
+                <motion.button
+                  key="download-all"
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ duration: 0.15 }}
+                  type="button"
+                  data-testid="download-all"
+                  onClick={() => void downloadAll()}
+                  disabled={zipping}
+                  className="btn-outline"
+                >
+                  {zipping ? 'Zipping…' : `Download all (${done.length}) as ZIP`}
+                </motion.button>
+              )}
+            </AnimatePresence>
             <button
               type="button"
               data-testid="convert-all"

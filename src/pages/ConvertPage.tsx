@@ -1,13 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { DropZone } from '../components/DropZone';
-import { FormatHints } from '../components/FormatHints';
+import { FormatExplorer } from '../components/FormatExplorer';
 import { PropertyGlyph } from '../components/icons';
 import { JobList } from '../components/JobList';
-import { useJobs } from '../store/jobs';
 
 export function ConvertPage() {
-  const hasJobs = useJobs((state) => state.jobs.length > 0);
   return (
     <>
       <section className="flex flex-col gap-4">
@@ -35,7 +33,7 @@ export function ConvertPage() {
       </section>
       <DropZone />
       <JobList />
-      {!hasJobs && <FormatHints />}
+      <FormatExplorer />
     </>
   );
 }

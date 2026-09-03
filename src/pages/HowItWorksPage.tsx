@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { FormatExplorer } from '../components/FormatExplorer';
+import { ConvertersTable } from '../components/ConvertersTable';
 import { PropertyGlyph, type GlyphName } from '../components/icons';
+import { Tabs } from '../components/Tabs';
 
 /** Key phrase inside a line. */
 function Key({ children }: { children: ReactNode }) {
@@ -119,6 +120,14 @@ const STEPS: Array<{ icon: GlyphName; title: string; text: ReactNode }> = [
 
 const FORMAT_NOTES: Array<{ icon: GlyphName; text: ReactNode }> = [
   {
+    icon: 'route',
+    text: (
+      <>
+        The <Key>format map</Key> at the bottom of the page shows what each format can become.
+      </>
+    ),
+  },
+  {
     icon: 'bolt',
     text: (
       <>
@@ -193,8 +202,8 @@ const LIMITS: Array<{ icon: GlyphName; text: ReactNode }> = [
 ];
 
 export function HowItWorksPage() {
-  return (
-    <article className="prose-block flex flex-col gap-8 text-slate-300">
+  const overview = (
+    <div className="flex flex-col gap-6">
       <ul className="grid gap-3 sm:grid-cols-3">
         {PILLARS.map((pillar) => (
           <li key={pillar.title} className="card flex flex-col gap-3 p-4">
@@ -206,7 +215,6 @@ export function HowItWorksPage() {
           </li>
         ))}
       </ul>
-
       <Section title="What happens to a file">
         <ol className="grid gap-3 sm:grid-cols-2">
           {STEPS.map((step, index) => (
@@ -221,19 +229,33 @@ export function HowItWorksPage() {
           ))}
         </ol>
       </Section>
+    </div>
+  );
 
+  const details = (
+    <div className="flex flex-col gap-6">
       <Section title="Formats">
-        <FormatExplorer />
         <Bullets items={FORMAT_NOTES} />
       </Section>
-
       <Section title="Metadata defaults">
         <Bullets items={DEFAULTS} />
       </Section>
-
       <Section title="Limits">
         <Bullets items={LIMITS} />
       </Section>
+    </div>
+  );
+
+  return (
+    <article className="prose-block text-slate-300">
+      <Tabs
+        label="How it works"
+        tabs={[
+          { id: 'overview', label: 'Overview', content: overview },
+          { id: 'details', label: 'Formats & defaults', content: details },
+          { id: 'converters', label: 'Converters', content: <ConvertersTable /> },
+        ]}
+      />
     </article>
   );
 }

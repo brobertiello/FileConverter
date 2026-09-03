@@ -1,9 +1,11 @@
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { PropertyGlyph, type GlyphName } from '../components/icons';
+import { DeviceSkeleton, TableSkeleton } from '../components/Skeletons';
+import { Tabs } from '../components/Tabs';
 import { probeCapabilities, type Capability } from '../core/capabilities';
 import { describeDevice, type DeviceStats } from '../core/device';
 import { implications, type Implication, type Measurements } from '../core/estimates';
-import { registry } from '../core/run';
 import { getWorkerPool } from '../core/worker/pool';
 
 interface Report {
@@ -82,14 +84,13 @@ function tiles(device: DeviceStats): Tile[] {
 }
 
 /**
- * Runtime capability dump (handoff §11) plus a reading of this machine: what it can convert,
- * how many at once, and, after an opt-in measurement, roughly how long things take.
+ * Two tabs: this machine and what it means (with an opt-in speed measurement), and the raw
+ * capability probes (handoff §11).
  */
 export function CapabilitiesPage() {
   const [report, setReport] = useState<Report | null>(null);
   const [measured, setMeasured] = useState<Measurements | null>(null);
   const [measuring, setMeasuring] = useState<'idle' | 'running' | 'failed'>('idle');
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,13 +101,6 @@ export function CapabilitiesPage() {
       cancelled = true;
     };
   }, []);
-
-  const copy = async () => {
-    if (!report) return;
-    await navigator.clipboard.writeText(JSON.stringify({ ...report, measured }, null, 2));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
 
   const measure = async () => {
     setMeasuring('running');
@@ -134,167 +128,138 @@ export function CapabilitiesPage() {
       )
     : [];
 
-  return (
-    <section className="flex flex-col gap-6">
-      <div className="flex justify-end">
+  const deviceTab = device ? (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-400">Only what changes a conversion.</p>
         <button
           type="button"
           className="btn-outline"
-          onClick={() => void copy()}
-          disabled={!report}
+          data-testid="measure-button"
+          onClick={() => void measure()}
+          disabled={measuring === 'running'}
+          title="Encodes a few synthetic frames and one picture in a worker. A few seconds of CPU, nothing sent."
         >
-          {copied ? 'Copied' : 'Copy as JSON'}
+          {measuring === 'running' ? 'Measuring…' : measured ? 'Measure again' : 'Measure speed'}
         </button>
       </div>
 
-      {!report && <p className="text-sm text-slate-400">Probing…</p>}
-
-      {device && (
-        <section className="flex flex-col gap-4" aria-labelledby="device-heading">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 id="device-heading" className="text-lg font-medium">
-              This device
-            </h3>
-            <button
-              type="button"
-              className="btn-outline"
-              data-testid="measure-button"
-              onClick={() => void measure()}
-              disabled={measuring === 'running'}
-              title="Encodes a few synthetic frames and one picture in a worker. A few seconds of CPU, nothing sent."
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="device-stats">
+        {tiles(device).map((tile) => (
+          <div key={tile.label} className="card flex items-center gap-3 px-3 py-2.5">
+            <span
+              className={`flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-800/80 ${tile.tone === 'warn' ? 'text-amber-300' : 'text-sky-300'}`}
+              aria-hidden="true"
             >
-              {measuring === 'running'
-                ? 'Measuring…'
-                : measured
-                  ? 'Measure again'
-                  : 'Measure speed'}
-            </button>
+              <PropertyGlyph icon={tile.icon} className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <dt className="section-label">{tile.label}</dt>
+              <dd className="truncate text-sm text-slate-100" title={tile.value}>
+                {tile.value}
+              </dd>
+            </div>
           </div>
+        ))}
+      </dl>
 
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="device-stats">
-            {tiles(device).map((tile) => (
-              <div key={tile.label} className="card flex items-center gap-3 px-3 py-2.5">
-                <span
-                  className={`flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-800/80 ${tile.tone === 'warn' ? 'text-amber-300' : 'text-sky-300'}`}
-                  aria-hidden="true"
-                >
-                  <PropertyGlyph icon={tile.icon} className="size-5" />
-                </span>
-                <div className="min-w-0">
-                  <dt className="section-label">{tile.label}</dt>
-                  <dd className="truncate text-sm text-slate-100" title={tile.value}>
-                    {tile.value}
-                  </dd>
-                </div>
-              </div>
-            ))}
-          </dl>
-
-          {measuring === 'failed' && (
-            <p className="text-sm text-rose-300" role="alert">
-              The measurement could not run in this browser.
-            </p>
-          )}
-
-          <ul className="card divide-y divide-slate-800/80 px-4">
-            {readings.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-start gap-3 py-2.5 text-sm"
-                data-testid={`implication-${item.id}`}
-              >
-                <span
-                  className={`mt-2 size-1.5 shrink-0 rounded-full ${TONE[item.tone]}`}
-                  aria-hidden="true"
-                />
-                <PropertyGlyph icon={item.icon} className="mt-0.5 size-4 shrink-0 text-slate-400" />
-                <p className="min-w-0">
-                  <span className="font-medium text-slate-100">{item.headline}</span>
-                  {item.detail && <span className="text-slate-500"> · {item.detail}</span>}
-                </p>
-              </li>
-            ))}
-            {!measured && (
-              <li className="flex items-start gap-3 py-2.5 text-sm text-slate-500">
-                <span
-                  className="mt-2 size-1.5 shrink-0 rounded-full bg-slate-700"
-                  aria-hidden="true"
-                />
-                <PropertyGlyph icon="video" className="mt-0.5 size-4 shrink-0 text-slate-600" />
-                <p>Measure speed to add encode timings for video and photos.</p>
-              </li>
-            )}
-          </ul>
-        </section>
+      {measuring === 'failed' && (
+        <p className="text-sm text-rose-300" role="alert">
+          The measurement could not run in this browser.
+        </p>
       )}
 
-      {report && (
-        <section className="flex flex-col gap-3" aria-labelledby="probes-heading">
-          <h3 id="probes-heading" className="text-lg font-medium">
-            Probes
-          </h3>
-          <p className="font-mono text-xs text-slate-500" data-testid="user-agent">
-            {report.userAgent}
-          </p>
-          {report.workerError && (
-            <p className="text-sm text-rose-300">Worker probe failed: {report.workerError}</p>
+      <ul className="card divide-y divide-slate-800/80 px-4">
+        <AnimatePresence initial={false}>
+          {readings.map((item) => (
+            <motion.li
+              key={item.id}
+              layout="position"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              className="flex items-start gap-3 py-2.5 text-sm"
+              data-testid={`implication-${item.id}`}
+            >
+              <span
+                className={`mt-2 size-1.5 shrink-0 rounded-full ${TONE[item.tone]}`}
+                aria-hidden="true"
+              />
+              <PropertyGlyph icon={item.icon} className="mt-0.5 size-4 shrink-0 text-slate-400" />
+              <p className="min-w-0">
+                <span className="font-medium text-slate-100">{item.headline}</span>
+                {item.detail && <span className="text-slate-500"> · {item.detail}</span>}
+              </p>
+            </motion.li>
+          ))}
+          {!measured && (
+            <motion.li
+              key="measure-hint"
+              initial={false}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2 }}
+              className="flex items-start gap-3 overflow-hidden py-2.5 text-sm text-slate-500"
+            >
+              <span
+                className="mt-2 size-1.5 shrink-0 rounded-full bg-slate-700"
+                aria-hidden="true"
+              />
+              <PropertyGlyph icon="video" className="mt-0.5 size-4 shrink-0 text-slate-600" />
+              <p>Measure speed to add encode timings for video and photos.</p>
+            </motion.li>
           )}
-          <div className="card overflow-x-auto px-4 py-2">
-            <table className="w-full text-sm" data-testid="capabilities-table">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="py-1 pr-4">Capability</th>
-                  <th className="py-1 pr-4">Main thread</th>
-                  <th className="py-1 pr-4">Worker</th>
-                  <th className="py-1">Detail</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.main.map((c) => (
-                  <tr key={c.id} className="border-t border-slate-800/80">
-                    <td className="py-1 pr-4">{c.label}</td>
-                    <td className="py-1 pr-4">{mark(c.supported)}</td>
-                    <td className="py-1 pr-4">{mark(workerById.get(c.id)?.supported)}</td>
-                    <td className="py-1 font-mono text-xs text-slate-500">
-                      {c.detail ?? workerById.get(c.id)?.detail ?? ''}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+        </AnimatePresence>
+      </ul>
+    </div>
+  ) : (
+    <DeviceSkeleton />
+  );
 
-      <section className="flex flex-col gap-3" aria-labelledby="converters-heading">
-        <h3 id="converters-heading" className="text-lg font-medium">
-          Converters
-        </h3>
-        <div className="card overflow-x-auto px-4 py-2">
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="py-1 pr-4">Id</th>
-                <th className="py-1 pr-4">Strategy</th>
-                <th className="py-1 pr-4">Runs on</th>
-                <th className="py-1 pr-4">Inputs</th>
-                <th className="py-1">Outputs</th>
+  const probesTab = report ? (
+    <div className="flex flex-col gap-3">
+      <p className="font-mono text-xs text-slate-500" data-testid="user-agent">
+        {report.userAgent}
+      </p>
+      {report.workerError && (
+        <p className="text-sm text-rose-300">Worker probe failed: {report.workerError}</p>
+      )}
+      <div className="card overflow-x-auto px-4 py-2">
+        <table className="w-full text-sm" data-testid="capabilities-table">
+          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="py-1 pr-4">Capability</th>
+              <th className="py-1 pr-4">Main thread</th>
+              <th className="py-1 pr-4">Worker</th>
+              <th className="py-1">Detail</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.main.map((c) => (
+              <tr key={c.id} className="border-t border-slate-800/80">
+                <td className="py-1 pr-4">{c.label}</td>
+                <td className="py-1 pr-4">{mark(c.supported)}</td>
+                <td className="py-1 pr-4">{mark(workerById.get(c.id)?.supported)}</td>
+                <td className="py-1 font-mono text-xs text-slate-500">
+                  {c.detail ?? workerById.get(c.id)?.detail ?? ''}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {registry.all().map((m) => (
-                <tr key={m.id} className="border-t border-slate-800/80 align-top">
-                  <td className="py-1 pr-4 font-mono text-xs">{m.id}</td>
-                  <td className="py-1 pr-4">{m.strategy}</td>
-                  <td className="py-1 pr-4">{m.runsOn ?? 'worker'}</td>
-                  <td className="py-1 pr-4 text-xs text-slate-400">{m.inputs.join(', ')}</td>
-                  <td className="py-1 text-xs text-slate-400">{m.outputs.join(', ')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </section>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  ) : (
+    <TableSkeleton />
+  );
+
+  return (
+    <Tabs
+      label="Capabilities"
+      tabs={[
+        { id: 'device', label: 'This device', content: deviceTab },
+        { id: 'probes', label: 'Probes', content: probesTab },
+      ]}
+    />
   );
 }

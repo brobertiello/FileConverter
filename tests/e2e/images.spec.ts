@@ -326,10 +326,12 @@ test.describe('pages', () => {
   test('capabilities page probes the main thread and a worker', async ({ page }) => {
     await page.goto('/capabilities');
     const table = page.getByTestId('capabilities-table');
+    await page.getByTestId('tab-probes').click();
     await expect(table).toBeVisible({ timeout: 30_000 });
     await expect(table).toContainText('Cross-origin isolated');
     await expect(table.locator('tbody tr').first()).toContainText('yes');
-    // The device section reads what the browser exposes and turns it into plain statements.
+    // The device tab reads what the browser exposes and turns it into plain statements.
+    await page.getByTestId('tab-device').click();
     await expect(page.getByTestId('device-stats')).toContainText(/cores/i);
     await expect(page.getByTestId('implication-parallel')).toBeVisible();
     await page.getByTestId('measure-button').click();
@@ -337,11 +339,10 @@ test.describe('pages', () => {
     await expect(page.getByTestId('implication-image')).toContainText('WebP');
   });
 
-  test('how-it-works page explains the app; its format map lights up what a format can become', async ({
+  test('the format map at the bottom of the page lights up what a format can become', async ({
     page,
   }) => {
-    await page.goto('/how-it-works');
-    await expect(page.getByRole('heading', { name: 'How it works' })).toBeVisible();
+    await page.goto('/');
     const chip = (mime: string) =>
       page.locator('[data-testid="format-chip"][data-mime="' + mime + '"]');
     await expect(chip('image/heic')).toBeVisible();

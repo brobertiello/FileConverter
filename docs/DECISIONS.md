@@ -336,3 +336,22 @@ Esc and the backdrop close it, the page behind stops scrolling). The modals are 
 route, so `/how-it-works` and `/capabilities` still deep-link, the back button closes them, the
 PWA start page is unaffected and the existing tests kept their URLs. Closing navigates to `/`.
 The old `/about` redirects.
+
+## D43 — Tabs in Capabilities, the format map on the page
+
+Brandon wanted the Capabilities modal not to scroll and the format map on the main page,
+compact (2026-09-03). The modal now has two tabs (This device, Probes; a small WAI-ARIA tabs
+component with arrow-key movement and a strip that sticks while a panel scrolls) and no
+Copy-as-JSON button; How it works got three (Overview, Formats & defaults, Converters), the
+converter registry having moved there at Brandon's request. The map moved to the bottom of the page, replacing the static
+format list, with small chips and inline group labels; the How-it-works modal points to it.
+
+## D44 — Motion where things used to pop
+
+Brandon asked for motion wherever elements appeared, moved or resized instantly (2026-09-03).
+Rules now applied: tab panels crossfade (`Tabs`), the format map's sentence fades on selection,
+job cards crossfade the status pill and scale the cancel button in, slide the progress block
+open and closed and fade in errors, the properties panel fades its rows in and slides toggle
+reasons and eye details, and the capabilities bullets enter one by one. Loading states get
+skeletons shaped like the content ("This device" tiles and bullets, the probe table) so the
+numbers replace placeholders in place. All of it respects reduced-motion through `MotionConfig`.

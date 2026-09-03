@@ -42,9 +42,14 @@ function Cell({ row, side }: { row: PropertyRow; side: 'before' | 'after' }) {
   const detail = side === 'before' ? row.before.detail : row.after.detail;
   return (
     <div className="flex min-w-0 items-start gap-2">
-      <PropertyGlyph icon={row.icon} className={`mt-0.5 size-4 shrink-0 ${style.glyph}`} />
+      <PropertyGlyph
+        icon={row.icon}
+        className={`mt-0.5 size-4 shrink-0 transition-colors duration-300 ${style.glyph}`}
+      />
       <div className="min-w-0">
-        <p className={`text-xs font-medium ${style.className}`}>{style.text}</p>
+        <p className={`text-xs font-medium transition-colors duration-300 ${style.className}`}>
+          {style.text}
+        </p>
         {detail && <p className="text-xs leading-snug text-slate-500">{detail}</p>}
       </div>
     </div>
@@ -92,7 +97,12 @@ export function PropertiesPanel({ job }: { job: Job }) {
       )}
 
       {rows.length > 0 && (
-        <div className="mt-2 overflow-hidden rounded-lg border border-slate-800/80">
+        <motion.div
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="mt-2 overflow-hidden rounded-lg border border-slate-800/80"
+        >
           <div className="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_3rem] gap-x-3 bg-slate-900/60 px-3 py-1.5 text-[0.65rem] font-semibold tracking-[0.12em] text-slate-500 uppercase sm:grid">
             <span>Property</span>
             <span>In your file</span>
@@ -159,11 +169,20 @@ export function PropertiesPanel({ job }: { job: Job }) {
                     </span>
                     <Cell row={row} side="after" />
                   </div>
-                  {toggle?.disabled && toggle.reason && (
-                    <p className="col-span-2 text-xs text-slate-600 sm:col-span-4 sm:row-start-2">
-                      {toggle.reason}
-                    </p>
-                  )}
+                  <AnimatePresence initial={false}>
+                    {toggle?.disabled && toggle.reason && (
+                      <motion.p
+                        key="reason"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.18 }}
+                        className="col-span-2 overflow-hidden text-xs text-slate-600 sm:col-span-4 sm:row-start-2"
+                      >
+                        {toggle.reason}
+                      </motion.p>
+                    )}
+                  </AnimatePresence>
                   <AnimatePresence initial={false}>
                     {row.details && open.has(row.id) && (
                       <motion.div
@@ -207,7 +226,7 @@ export function PropertiesPanel({ job }: { job: Job }) {
               );
             })}
           </ul>
-        </div>
+        </motion.div>
       )}
 
       {job.facts !== null && rows.length === 0 && (

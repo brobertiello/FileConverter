@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { FORMATS, type FormatInfo } from '../core/formats';
 import { planCandidates, validTargets } from '../core/planner';
@@ -8,27 +9,17 @@ const ENGINES: HandlerStrategy[] = ['remux', 'native', 'wasm', 'ffmpeg'];
 
 const ENGINE: Record<HandlerStrategy, { short: string; long: string; dot: string; text: string }> =
   {
-    remux: {
-      short: 'copy',
-      long: 'stream copy, no re-encode',
-      dot: 'bg-emerald-400',
-      text: 'text-emerald-300',
-    },
-    native: {
-      short: 'native',
-      long: "the browser's own codecs",
-      dot: 'bg-sky-400',
-      text: 'text-sky-300',
-    },
+    remux: { short: 'copy', long: 'stream copy', dot: 'bg-emerald-400', text: 'text-emerald-300' },
+    native: { short: 'native', long: 'browser codecs', dot: 'bg-sky-400', text: 'text-sky-300' },
     wasm: {
       short: 'wasm',
-      long: 'a small WebAssembly codec',
+      long: 'WebAssembly codec',
       dot: 'bg-violet-400',
       text: 'text-violet-300',
     },
     ffmpeg: {
       short: 'ffmpeg',
-      long: 'the ffmpeg.wasm fallback',
+      long: 'ffmpeg fallback',
       dot: 'bg-amber-400',
       text: 'text-amber-300',
     },
@@ -61,7 +52,7 @@ function buildChips(): Array<{
       .filter((f) => f.category === category && (inputs.has(f.mime) || outputs.has(f.mime)))
       .map((f) => ({
         mime: f.mime,
-        label: f.label,
+        label: f.label.replace(/\s*\(.*\)$/, ''),
         category: f.category,
         isInput: inputs.has(f.mime),
       })),
@@ -75,16 +66,16 @@ type ChipState = 'idle' | 'source' | 'target' | 'dimmed';
  * format up cannot reflow its neighbours. Colours and opacity ease over 300 ms.
  */
 const CHIP_CLASS: Record<ChipState, string> = {
-  idle: 'border-slate-700 bg-slate-900/60 text-slate-200 hover:border-slate-500 hover:text-white',
+  idle: 'border-slate-700/80 bg-slate-900/50 text-slate-300 hover:border-slate-500 hover:text-white',
   source: 'border-sky-300 bg-sky-400/15 text-white ring-2 ring-sky-400/40',
   target: 'border-emerald-400/60 bg-emerald-400/10 text-emerald-100',
   dimmed: 'border-slate-800 bg-slate-950/40 text-slate-500 opacity-45',
 };
 
 /**
- * The interactive format map: pick a format and every format it can become lights up, with the
- * engine that would do it; everything else dims. Built from the same planner the app uses, so it
- * cannot drift from what the converter actually offers.
+ * The format map at the bottom of the page: pick a format and every format it can become lights
+ * up, with a dot for the engine that would do it; everything else dims. Built from the same
+ * planner the app uses, so it cannot drift from what the converter actually offers.
  */
 export function FormatExplorer() {
   const groups = useMemo(() => buildChips(), []);
@@ -110,32 +101,48 @@ export function FormatExplorer() {
     : undefined;
 
   return (
-    <div className="card flex flex-col gap-5 p-4 sm:p-5" data-testid="format-explorer">
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+    <section
+      className="flex flex-col gap-3 border-t border-slate-800/80 pt-6"
+      data-testid="format-explorer"
+      aria-label="Format map"
+    >
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="text-sm text-slate-300" aria-live="polite">
-          {sourceChip ? (
-            <>
-              <span className="font-semibold text-white">{sourceChip.label}</span>
-              {sourceChip.isInput ? (
-                <>
-                  {' '}
-                  can become{' '}
-                  <span className="font-semibold text-emerald-200">
-                    {reach?.size ?? 0} {reach?.size === 1 ? 'format' : 'formats'}
-                  </span>
-                  . The dimmed ones are out of reach.
-                </>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span
+              key={source ?? 'none'}
+              className="inline-block"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+            >
+              {sourceChip ? (
+                sourceChip.isInput ? (
+                  <>
+                    <span className="font-semibold text-white">{sourceChip.label}</span> can become{' '}
+                    <span className="font-semibold text-emerald-200">
+                      {reach?.size ?? 0} {reach?.size === 1 ? 'format' : 'formats'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-semibold text-white">{sourceChip.label}</span> is an
+                    output only
+                  </>
+                )
               ) : (
-                <> is an output only: the app writes it but does not read it.</>
+                <>
+                  <span className="font-semibold text-white">Formats.</span> Pick one to see what it
+                  can become.
+                </>
               )}
-            </>
-          ) : (
-            <>Pick a format to see everything it can become.</>
-          )}
+            </motion.span>
+          </AnimatePresence>
         </p>
         <button
           type="button"
-          className={`btn-ghost -my-1 transition-opacity duration-300 ${source ? '' : 'invisible opacity-0'}`}
+          className={`text-xs text-slate-500 transition hover:text-white ${source ? '' : 'invisible'}`}
           onClick={() => setSource(null)}
           tabIndex={source ? 0 : -1}
         >
@@ -144,56 +151,52 @@ export function FormatExplorer() {
       </div>
 
       {groups.map((group) => (
-        <div key={group.category} className="flex flex-col gap-2">
-          <p className="section-label">{group.title}</p>
-          <div className="flex flex-wrap gap-2">
-            {group.chips.map((chip) => {
-              const state = stateOf(chip);
-              const engine = state === 'target' ? reach?.get(chip.mime) : undefined;
-              const dot = engine
-                ? ENGINE[engine].dot
-                : state === 'source'
-                  ? 'bg-sky-300'
-                  : 'bg-slate-700';
-              return (
-                <button
-                  key={chip.mime}
-                  type="button"
-                  data-testid="format-chip"
-                  data-mime={chip.mime}
-                  data-state={state}
-                  data-engine={engine ?? ''}
-                  aria-pressed={state === 'source'}
-                  title={engine ? `${chip.label}: ${ENGINE[engine].long}` : undefined}
-                  onClick={() => setSource(chip.mime === source ? null : chip.mime)}
-                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm transition-[color,background-color,border-color,opacity,box-shadow] duration-300 ease-out focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none ${CHIP_CLASS[state]}`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`size-1.5 shrink-0 rounded-full transition-colors duration-300 ${dot}`}
-                  />
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
+        <div key={group.category} className="flex flex-wrap items-center gap-1.5">
+          <span className="section-label w-14 shrink-0">{group.title}</span>
+          {group.chips.map((chip) => {
+            const state = stateOf(chip);
+            const engine = state === 'target' ? reach?.get(chip.mime) : undefined;
+            const dot = engine
+              ? ENGINE[engine].dot
+              : state === 'source'
+                ? 'bg-sky-300'
+                : 'bg-slate-700';
+            return (
+              <button
+                key={chip.mime}
+                type="button"
+                data-testid="format-chip"
+                data-mime={chip.mime}
+                data-state={state}
+                data-engine={engine ?? ''}
+                aria-pressed={state === 'source'}
+                title={engine ? `${chip.label}: ${ENGINE[engine].long}` : undefined}
+                onClick={() => setSource(chip.mime === source ? null : chip.mime)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs transition-[color,background-color,border-color,opacity,box-shadow] duration-300 ease-out focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none ${CHIP_CLASS[state]}`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`size-1.5 shrink-0 rounded-full transition-colors duration-300 ${dot}`}
+                />
+                {chip.label}
+              </button>
+            );
+          })}
         </div>
       ))}
 
-      <div className="flex flex-col gap-1.5 text-xs text-slate-500">
-        <p className="flex flex-wrap gap-x-4 gap-y-1">
-          {ENGINES.map((engine) => (
-            <span key={engine} className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className={`size-1.5 rounded-full ${ENGINE[engine].dot}`} />
-              <span className={`font-semibold uppercase ${ENGINE[engine].text}`}>
-                {ENGINE[engine].short}
-              </span>
-              {ENGINE[engine].long}
+      <p className="flex flex-wrap gap-x-3 gap-y-1 text-[0.7rem] text-slate-500">
+        {ENGINES.map((engine) => (
+          <span key={engine} className="inline-flex items-center gap-1">
+            <span aria-hidden="true" className={`size-1.5 rounded-full ${ENGINE[engine].dot}`} />
+            <span className={`font-semibold uppercase ${ENGINE[engine].text}`}>
+              {ENGINE[engine].short}
             </span>
-          ))}
-        </p>
-        <p>Dot = first-choice engine; the next one is tried if it declines.</p>
-      </div>
-    </div>
+            {ENGINE[engine].long}
+          </span>
+        ))}
+        <span>· dot = first choice; the next engine is tried if it declines</span>
+      </p>
+    </section>
   );
 }

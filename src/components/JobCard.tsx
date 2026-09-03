@@ -173,12 +173,22 @@ export function JobCard({ job }: { job: Job }) {
             {formatBytes(job.file.size)} · {describeDetection(job)}
           </p>
         </div>
-        <span className={`pill ${status.className}`} data-testid="status-pill">
-          {job.status === 'running' && (
-            <span className="size-1.5 animate-pulse rounded-full bg-sky-300" aria-hidden="true" />
-          )}
-          {status.label}
-        </span>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.span
+            key={job.status}
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }}
+            transition={{ duration: 0.15 }}
+            className={`pill ${status.className}`}
+            data-testid="status-pill"
+          >
+            {job.status === 'running' && (
+              <span className="size-1.5 animate-pulse rounded-full bg-sky-300" aria-hidden="true" />
+            )}
+            {status.label}
+          </motion.span>
+        </AnimatePresence>
         <button
           type="button"
           onClick={() => removeJob(job.id)}
@@ -199,11 +209,15 @@ export function JobCard({ job }: { job: Job }) {
       </div>
 
       {job.status === 'unsupported' && (
-        <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-sm text-amber-100"
+        >
           {job.detection?.rawMime
             ? `Detected ${job.detection.rawMime}, which is not supported yet.`
             : 'Could not recognize this file type.'}
-        </p>
+        </motion.p>
       )}
 
       {job.targets.length > 0 && (
@@ -236,16 +250,23 @@ export function JobCard({ job }: { job: Job }) {
               ? 'Convert again'
               : 'Convert'}
           </button>
-          {busy && (
-            <button
-              type="button"
-              data-testid="cancel-button"
-              onClick={() => cancelJob(job.id)}
-              className="btn-outline"
-            >
-              Cancel
-            </button>
-          )}
+          <AnimatePresence initial={false}>
+            {busy && (
+              <motion.button
+                key="cancel"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                transition={{ duration: 0.15 }}
+                type="button"
+                data-testid="cancel-button"
+                onClick={() => cancelJob(job.id)}
+                className="btn-outline"
+              >
+                Cancel
+              </motion.button>
+            )}
+          </AnimatePresence>
           <button
             type="button"
             data-testid="options-toggle"
@@ -272,7 +293,10 @@ export function JobCard({ job }: { job: Job }) {
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ height: { duration: 0.28, ease: [0.22, 1, 0.36, 1] }, opacity: { duration: 0.2 } }}
+            transition={{
+              height: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+              opacity: { duration: 0.2 },
+            }}
             className="overflow-hidden"
           >
             <OptionsDrawer job={job} />
@@ -280,42 +304,62 @@ export function JobCard({ job }: { job: Job }) {
         )}
       </AnimatePresence>
 
-      {busy && (
-        <div className="mt-4">
-          <p className="flex justify-between text-xs text-slate-400">
-            <span>
-              {phaseLabel}
-              {handlerLabel && job.status === 'running' ? ` · ${handlerLabel}` : ''}
-            </span>
-            {!indeterminate && <span className="tabular-nums">{percent}%</span>}
-          </p>
-          <div
-            className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800"
-            role="progressbar"
-            aria-label={phaseLabel}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            {...(indeterminate ? {} : { 'aria-valuenow': percent })}
+      <AnimatePresence initial={false}>
+        {busy && (
+          <motion.div
+            key="progress"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className="overflow-hidden"
           >
-            {indeterminate ? (
-              <div className="progress-indeterminate h-full w-1/3 rounded-full bg-sky-400" />
-            ) : (
-              <motion.div
-                className="h-full rounded-full bg-sky-400"
-                animate={{ width: `${percent}%` }}
-                transition={{ ease: 'easeOut', duration: 0.25 }}
-              />
-            )}
-          </div>
-        </div>
-      )}
+            <div className="mt-4">
+              <p className="flex justify-between text-xs text-slate-400">
+                <span>
+                  {phaseLabel}
+                  {handlerLabel && job.status === 'running' ? ` · ${handlerLabel}` : ''}
+                </span>
+                {!indeterminate && <span className="tabular-nums">{percent}%</span>}
+              </p>
+              <div
+                className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800"
+                role="progressbar"
+                aria-label={phaseLabel}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                {...(indeterminate ? {} : { 'aria-valuenow': percent })}
+              >
+                {indeterminate ? (
+                  <div className="progress-indeterminate h-full w-1/3 rounded-full bg-sky-400" />
+                ) : (
+                  <motion.div
+                    className="h-full rounded-full bg-sky-400"
+                    animate={{ width: `${percent}%` }}
+                    transition={{ ease: 'easeOut', duration: 0.25 }}
+                  />
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {job.status === 'cancelled' && (
-        <p className="mt-3 text-sm text-slate-400">Cancelled. Nothing was written.</p>
+        <motion.p
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="mt-3 text-sm text-slate-400"
+        >
+          Cancelled. Nothing was written.
+        </motion.p>
       )}
 
       {job.status === 'failed' && job.error && (
-        <div
+        <motion.div
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
           className="mt-4 rounded-xl border border-rose-400/20 bg-rose-950/40 p-3 text-sm"
           data-testid="job-error"
           role="alert"
@@ -331,7 +375,7 @@ export function JobCard({ job }: { job: Job }) {
               </pre>
             </details>
           )}
-        </div>
+        </motion.div>
       )}
 
       {job.status === 'done' && job.result && resultUrl && (
