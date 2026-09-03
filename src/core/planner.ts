@@ -106,6 +106,11 @@ export function preferredTarget(input: MimeType, targets: readonly MimeType[]): 
   for (const candidate of PREFERRED_TARGETS[input] ?? []) {
     if (targets.includes(candidate)) return candidate;
   }
+  // Anything else in a category gets that category's mainstream format (legacy video → MP4).
+  const category = formatForMime(input)?.category;
+  const mainstream: MimeType | null =
+    category === 'video' ? 'video/mp4' : category === 'audio' ? 'audio/mpeg' : null;
+  if (mainstream && targets.includes(mainstream)) return mainstream;
   return targets[0] ?? null;
 }
 

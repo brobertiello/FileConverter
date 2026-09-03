@@ -168,6 +168,15 @@ export async function probeCapabilities(): Promise<Capability[]> {
       supported: (g.navigator?.hardwareConcurrency ?? 0) > 1,
       detail: String(g.navigator?.hardwareConcurrency ?? 'unknown'),
     },
+    {
+      id: 'ffmpeg-core',
+      label: 'ffmpeg.wasm fallback (32 MB core, fetched only when needed)',
+      supported: typeof WebAssembly !== 'undefined' && typeof Worker !== 'undefined',
+      detail:
+        g.crossOriginIsolated === true && typeof g.SharedArrayBuffer !== 'undefined'
+          ? 'multithreaded core'
+          : 'single-threaded core (page is not cross-origin isolated)',
+    },
   ];
 
   for (const probe of VIDEO_CODEC_PROBES) {

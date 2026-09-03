@@ -11,8 +11,17 @@ export const VIDEO_TARGETS: ReadonlySet<string> = new Set([
   'video/quicktime',
   'video/webm',
   'video/x-matroska',
+  'video/x-msvideo',
 ]);
-export const VIDEO_INPUTS: ReadonlySet<string> = VIDEO_TARGETS;
+/** Every video container the app reads, including the legacy ones only ffmpeg opens. */
+export const VIDEO_INPUTS: ReadonlySet<string> = new Set([
+  ...VIDEO_TARGETS,
+  'video/x-ms-asf',
+  'video/x-flv',
+  'video/mpeg',
+  'video/3gpp',
+  'video/ogg',
+]);
 export const AUDIO_TARGET_SET: ReadonlySet<string> = new Set([
   'audio/mpeg',
   'audio/wav',
@@ -20,6 +29,7 @@ export const AUDIO_TARGET_SET: ReadonlySet<string> = new Set([
   'audio/mp4',
   'audio/aac',
   'audio/opus',
+  'audio/ogg',
   'audio/aiff',
 ]);
 export const LOSSY_AUDIO_TARGETS: ReadonlySet<string> = new Set([
@@ -27,6 +37,7 @@ export const LOSSY_AUDIO_TARGETS: ReadonlySet<string> = new Set([
   'audio/mp4',
   'audio/aac',
   'audio/opus',
+  'audio/ogg',
 ]);
 export const PCM_TARGETS: ReadonlySet<string> = new Set(['audio/wav', 'audio/aiff']);
 
@@ -35,6 +46,7 @@ export const AUDIO_BITRATES: Readonly<Record<string, readonly number[]>> = {
   'audio/mpeg': [96, 128, 160, 192, 256, 320],
   'audio/mp4': [96, 128, 160, 192, 256],
   'audio/aac': [96, 128, 160, 192, 256],
+  'audio/ogg': [96, 128, 160, 192, 256],
   'audio/opus': [48, 64, 96, 128, 160, 192],
 };
 export const AUDIO_DEFAULT_BITRATE: Readonly<Record<string, number>> = {
@@ -42,6 +54,7 @@ export const AUDIO_DEFAULT_BITRATE: Readonly<Record<string, number>> = {
   'audio/mp4': 192,
   'audio/aac': 192,
   'audio/opus': 128,
+  'audio/ogg': 160,
 };
 export const SAMPLE_RATES = [48000, 44100, 32000, 22050, 16000, 8000] as const;
 

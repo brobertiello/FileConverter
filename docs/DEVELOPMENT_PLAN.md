@@ -100,19 +100,22 @@ Deferred
 - Vorbis output (no encoder in WebCodecs); OGG input is decode-only.
 - AIFF tags (no standard place for them); the app says so.
 
-## Phase 4 — ffmpeg.wasm fallback and limits
+## Phase 4 — ffmpeg.wasm fallback and limits (done 2026-09-02)
 
-Goal: cover MKV/AVI inputs and any pair no lighter handler can do, without weakening the
-"fails loudly" rule.
+Goal: cover AVI/WMV/FLV/MPEG/3GP/OGV/WMA inputs and any pair no lighter handler can do, without
+weakening the "fails loudly" rule.
 
-- `ffmpeg` handler with `strategy: 'ffmpeg'`, loaded only when planned, from `public/wasm/`
-  (`@ffmpeg/core-mt`, single-threaded `@ffmpeg/core` when `crossOriginIsolated` is false).
-- Dedicated worker, size gate from `limits.ts` (warn > 200 MB, refuse > 500 MB, tune on real
-  hardware), download progress for the ~30 MB core.
-- Decide GPL vs LGPL core for real (open question 2) and finish `LICENSES.md`.
+- `ffmpeg-wasm` handler (`strategy: 'ffmpeg'`, a main-thread orchestrator over
+  `@ffmpeg/ffmpeg`'s own worker), loaded only when planned. Both cores are content-hashed Vite
+  assets: `@ffmpeg/core-mt` when `crossOriginIsolated`, `@ffmpeg/core` otherwise, with download
+  progress for the ~32 MB core.
+- Size gate from `limits.ts` before any load (warn > 200 MB, refuse > 500 MB), a pure
+  `buildFfmpegArgs` with unit tests, cancel through `terminate()`, and an AVI fixture the app
+  generates itself.
+- GPL core kept (D30); `LICENSES.md` lists the bundled libraries from the core's configure line.
 
-Acceptance: AVI → MP4 and MKV → MP4 work; a 1 GB file is refused with the specific size message
-before any load starts; `LICENSES.md` matches `package.json`.
+Acceptance met: AVI → MP4/MP3/GIF and WAV → OGG run in CI; oversize files are refused before the
+core loads. The thresholds still want tuning on real hardware (open question 3).
 
 ## Phase 5 — Polish and launch
 
@@ -140,7 +143,8 @@ ZIP/GZIP via `fflate` (already a dependency), JSON/CSV/YAML, SRT ↔ VTT.
 1. **Name and domain.** `app.` is already taken by the habit tracker; `convert.brobertiello.com`
    is wired into the deploy files as the proposal. Product name still needed ("Convert" is a placeholder).
 2. **GPL vs LGPL ffmpeg core.** Default stays GPL core + AGPL-3.0 (as the handoff recommends).
-3. **Size thresholds.** Starting values are in `src/config/limits.ts`; tune in phase 4.
+3. **Size thresholds.** Starting values are in `src/config/limits.ts` (ffmpeg warns at 200 MB
+   and refuses at 500 MB); tune during phase 5 QA on real hardware.
 4. **Animated GIF/WebP.** Defaulting to v2; the pipeline warns and keeps the first frame.
 5. **Design direction.** Standalone for now (the current site is being replaced); revisit when the
    new site's visual language exists. Tailwind keeps either path cheap.

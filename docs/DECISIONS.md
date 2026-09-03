@@ -201,3 +201,34 @@ mediabunny reads and writes WAV but not AIFF. Rather than a third input path, AI
 rewritten to WAV in memory (byte order, 80-bit sample rate, signed 8-bit) and AIFF output is a WAV
 conversion rewritten afterwards. Both directions are pure functions with round-trip unit tests,
 and every other option (rate, channels, depth, trim) comes for free.
+
+## D29 — ffmpeg is orchestrated from the main thread
+
+`@ffmpeg/ffmpeg` spawns its own module worker, and the multithreaded core adds pthread workers
+under it. Wrapping that in a pool slot would nest a worker inside a worker for nothing, so the
+handler is `runsOn: 'main'`: the main thread only shuffles bytes and messages while the work stays
+off it. One instance per page and a job queue keep memory bounded; cancelling calls
+`terminate()` (WASM cannot be interrupted) and the next job loads a fresh instance. The
+multithreaded core pre-spawns a fixed pool of 32 pthread workers; ffmpeg's default `-threads auto`
+asks for more on a many-core machine, and a worker spawned from an already blocked thread never
+starts, which deadlocks the job after "Stream mapping". The handler therefore passes a small
+`-threads` budget for decoders and encoders (at most 4, from the CPU count).
+
+## D30 — Cores ship as hashed assets and stay GPL
+
+The cores are imported with Vite `?url`, so they are content-hashed, cacheable for a year, and
+still plain ESM files whose `import.meta.url` locates the `.wasm` and the pthread worker. Blob
+URLs were rejected because the CSP keeps `script-src 'self'`; a CDN was never an option under
+COEP `require-corp`. The GPL build (x264/x265) is kept: the project is AGPL-3.0, which is
+compatible, and the fallback would be far less useful without H.264 output. Switching to the LGPL
+core stays a one-line change if the project license ever needs to be permissive.
+
+## D31 — The ffmpeg path is always a plain re-encode
+
+ffmpeg could remux too, but every container it shares with mediabunny is already handled there
+with a real copy-versus-re-encode plan. Keeping the fallback to "decode everything, encode with
+conservative defaults" makes its outputs predictable (H.264 CRF 24 fast-start MP4, VP8/Opus WebM,
+palette GIFs, LAME MP3, Vorbis OGG) and keeps the pure argument builder small enough to test
+exhaustively. AV1 is refused outright (libaom is not in the core) and so is VP9: libvpx's VP9 encoder
+crashes or hangs in this wasm build whatever the thread count, so WebM gets VP8 here, with a
+warning. H.265 and AAC honour the same legal gates as everywhere else.

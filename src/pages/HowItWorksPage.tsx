@@ -47,7 +47,8 @@ export function HowItWorksPage() {
           <li>
             A planner lists the formats reachable from that type and picks the best available
             converter: a lossless container change when possible, then the browser's own decoders
-            and encoders, then small WebAssembly codecs.
+            and encoders, then small WebAssembly codecs, and only as a last resort a full ffmpeg
+            build (about 32 MB, fetched once) for legacy formats such as AVI or WMV.
           </li>
           <li>
             The conversion runs in a background worker so the page stays responsive. Codec modules
@@ -79,7 +80,8 @@ export function HowItWorksPage() {
           ))}
         </ul>
         <p className="text-sm text-slate-400">
-          Audio and video conversion are next on the roadmap.
+          Legacy containers (AVI, WMV, FLV, MPEG, 3GP, OGV, WMA) and OGG Vorbis output go through
+          the ffmpeg fallback, which downloads its 32 MB engine the first time it is needed.
         </p>
       </section>
 
@@ -87,8 +89,10 @@ export function HowItWorksPage() {
         <h3 className="text-lg font-medium text-white">Limits</h3>
         <p>
           Your device's memory is the limit. Very large images are refused with an explanation
-          instead of crashing the tab; phones have far less headroom than laptops. If something
-          cannot be converted here, the app says so rather than sending it anywhere.
+          instead of crashing the tab; phones have far less headroom than laptops. The ffmpeg
+          fallback keeps the whole file in memory, so it refuses anything above 500 MB and warns
+          above 200 MB. If something cannot be converted here, the app says so rather than sending
+          it anywhere.
         </p>
       </section>
 

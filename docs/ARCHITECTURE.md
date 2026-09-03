@@ -74,8 +74,9 @@ program.
   returns errors as data (`WorkerOutcome`), and can dump its own capability probe.
 - Blobs cross the boundary by structured clone, which browsers implement as a cheap reference.
   Large results should move to OPFS or `showSaveFilePicker` streams (phase 2) rather than a Blob.
-- ffmpeg.wasm will want a dedicated single worker rather than a pool slot: it is memory-hungry
-  and its multithreading is internal (pthreads over SharedArrayBuffer).
+- ffmpeg.wasm does not use the pool: `@ffmpeg/ffmpeg` spawns its own module worker (bundled
+  through `src/handlers/ffmpeg/ffmpeg.worker.ts`) and its multithreading is internal (pthreads
+  over SharedArrayBuffer), so its handler is a main-thread orchestrator; see the ffmpeg section.
 
 ## The image pipeline (`src/handlers/image/shared/`)
 
@@ -158,6 +159,31 @@ Tags and artwork are kept by default for audio (handoff §6) and stripped on req
 privacy switch; mediabunny reads and writes ID3, MP4 `ilst`, Vorbis comments, FLAC metadata,
 and ID3-in-WAV.
 
+## The ffmpeg fallback (`src/handlers/ffmpeg/`)
+
+The last resort for audio and video (handoff §4): legacy containers nothing lighter reads (AVI,
+WMV/ASF, FLV, MPEG-1/2, 3GP, OGV, WMA), any pair the lighter handlers decline at runtime, and the
+outputs only ffmpeg writes here (OGG Vorbis, AVI).
+
+- `args.ts` is a pure builder from `(inputName, output, options)` to an argv array, unit-tested:
+  x264/x265 CRF from the quality slider, `-b:v` when a bitrate is set, scale expressions instead
+  of absolute sizes (the source size is unknown without a probe), `-ss/-t` trims, palettegen
+  GIFs, `-map_metadata` following the metadata policy, and the legal gates for H.265 and AAC.
+- `core.ts` owns one `FFmpeg` instance per page. Both cores ship as content-hashed Vite assets
+  (`?url` imports keep the core's `import.meta.url` semantics); the multithreaded one loads when
+  `crossOriginIsolated`, the single-threaded one otherwise. The assets are streamed through the
+  HTTP cache first so the "loading" phase shows real download progress.
+- `handler.ts` gates on size before anything loads (refuse above 500 MB, warn above 200 MB),
+  serialises jobs through a queue, writes the input into ffmpeg's in-memory FS, runs `exec`,
+  reads the output back, and parses duration and output size from ffmpeg's own log. Cancelling
+  calls `terminate()`, the only way to stop WASM; the next job loads a fresh instance.
+- It is always a re-encode with conservative defaults (D31). Stream copies stay with mediabunny.
+- Codec threads are capped (`-threads`, at most 4): the multithreaded core pre-spawns a fixed pool
+  of 32 pthread workers, and ffmpeg asking for more from a blocked thread deadlocks it (D29). libvpx is the exception and always runs single-threaded, and only as VP8: its VP9 encoder
+  crashes or hangs in this build whatever the thread count.
+- Debugging: set `localStorage['debug:ffmpeg'] = '1'` and ffmpeg's own log, plus the argv, is
+  mirrored to the console. Failures always carry the last log lines in the error detail.
+
 ## Detection (`src/core/detect.ts`)
 
 `file-type` on the bytes → SVG text sniff → extension fallback, in that order. The result keeps
@@ -208,7 +234,7 @@ and a CSP whose `connect-src` is `'self'`. Consequences:
 - every script, style, font, and WASM binary is self-hosted; CDNs would be blocked anyway
 - `crossOriginIsolated` is true, so `SharedArrayBuffer` and multithreaded WASM work
 - if isolation is ever lost (a proxy stripping headers), the trust line switches to
-  "single-threaded" and the ffmpeg handler must fall back to `@ffmpeg/core`
+  "single-threaded" and the ffmpeg handler falls back to the single-threaded `@ffmpeg/core`
 - SVG rasterisation goes through an `<img>` fed by a blob URL: scripts never run and external
   references cannot load, so a hostile SVG can neither execute nor phone home
 

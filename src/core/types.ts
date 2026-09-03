@@ -173,7 +173,9 @@ export interface FormatHandler extends HandlerMeta {
     input: ConvertInput,
     output: MimeType,
     options: ConvertOptions,
-    onProgress: ProgressCallback
+    onProgress: ProgressCallback,
+    /** Only main-thread handlers receive one; worker handlers are cancelled by termination. */
+    signal?: AbortSignal
   ): Promise<ConvertResult>;
 }
 

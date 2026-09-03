@@ -27,6 +27,8 @@ Update this table in the same change that adds or removes a runtime dependency.
 | utif                          | TIFF decode                               | MIT                    | —                                                          |
 | mediabunny                    | demux, remux, mux, WebCodecs conversion   | MPL-2.0                | —                                                          |
 | @mediabunny/mp3-encoder       | MP3 encode                                | MPL-2.0                | LAME (LGPL-2.1), loaded as a separate lazy chunk           |
+| @ffmpeg/ffmpeg, @ffmpeg/util  | ffmpeg.wasm loader and worker bridge      | MIT                    | —                                                          |
+| @ffmpeg/core-mt, @ffmpeg/core | ffmpeg.wasm binaries (fallback converter) | MIT (wrapper)          | FFmpeg **GPL-2.0-or-later** build, see below               |
 
 Notes
 
@@ -37,15 +39,29 @@ Notes
 - The LGPL libheif build is loaded as a separate lazily-fetched chunk, which keeps the LGPL
   "replaceable component" expectation honest in practice.
 
-## Planned (verify the exact license of the version you install)
+## The ffmpeg.wasm cores
 
-| Package                       | Purpose              | License of the wrapper | Bundled native code                                                       |
-| ----------------------------- | -------------------- | ---------------------- | ------------------------------------------------------------------------- |
-| @ffmpeg/ffmpeg, @ffmpeg/util  | ffmpeg.wasm loader   | MIT                    | —                                                                         |
-| @ffmpeg/core-mt, @ffmpeg/core | ffmpeg.wasm binaries | MIT loader             | FFmpeg with x264/x265 (**GPL-2.0+**); LGPL variant available without them |
+Both cores (multithreaded for cross-origin-isolated pages, single-threaded otherwise) are the
+stock 0.12.10 builds. Their embedded configure line reads:
+`--enable-gpl --enable-libx264 --enable-libx265 --enable-libvpx --enable-libmp3lame
+--enable-libopus --enable-libvorbis --enable-libtheora --enable-libwebp --enable-libass
+--enable-libfreetype --enable-libfribidi --enable-libzimg --enable-zlib`, which bundles:
+
+| Library                                        | License          |
+| ---------------------------------------------- | ---------------- |
+| FFmpeg (with --enable-gpl)                     | GPL-2.0-or-later |
+| x264, x265                                     | GPL-2.0-or-later |
+| libvpx, libopus, libvorbis, libtheora, libwebp | BSD-3-Clause     |
+| LAME                                           | LGPL-2.1         |
+| libass                                         | ISC              |
+| FreeType, FriBidi                              | FTL / LGPL-2.1   |
+| zimg, zlib                                     | WTFPL / zlib     |
 
 - Bundling the GPL ffmpeg core is what makes the whole distributed work GPL-family; AGPL-3.0 is
-  compatible and is the project license. Switching to the LGPL core would allow a permissive
-  project license (handoff §8, open question 2).
+  compatible and is the project license. Switching to an LGPL core (no x264/x265) would allow a
+  permissive project license (handoff §8, open question 2), at the cost of H.264/H.265 output on
+  the fallback path.
+- The cores ship as separate content-hashed assets (about 32 MB each) that are fetched only when
+  the planner picks the ffmpeg handler, never on page load.
 - Patent-encumbered _capabilities_ (HEVC, AAC, HEIC encode) are a separate matter from licenses and
-  are controlled by `src/config/legal.ts`.
+  are controlled by `src/config/legal.ts`; the ffmpeg handler honours the same gates.

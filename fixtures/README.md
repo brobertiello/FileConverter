@@ -38,6 +38,7 @@ them; regenerate in Chrome if a Linux build refuses).
 | `video/clip-rotated.mov`     | Same codecs in MOV with a 90° rotation flag: the remux fixture |
 | `video/clip-vp9.webm`        | VP9 + Opus WebM (decodable in every Chromium build)            |
 | `video/clip-two-audio.mkv`   | VP9 + two Opus tracks in Matroska                              |
+| `video/clip-legacy.avi`      | MPEG-4 part 2 (xvid) + MP3 in AVI, made by the app's own ffmpeg handler from the WebM clip (`make-ffmpeg-fixtures.spec.ts`) |
 
 ## Audio (`npm run fixtures`)
 
@@ -76,4 +77,4 @@ These need a real device and are for manual QA until someone contributes a strip
 - [ ] Multi-page and LZW/Deflate-compressed TIFF
 - [ ] Audio and video samples (phases 2 and 3): MP3 with album art, WAV 16/24-bit, FLAC, M4A,
       OGG, Opus, AIFF, MOV with rotation metadata, MP4 H.264/H.265, WebM, MKV with two audio
-      tracks, AVI with a legacy codec
+      tracks, AVI with a legacy codec (done: `video/clip-legacy.avi`)

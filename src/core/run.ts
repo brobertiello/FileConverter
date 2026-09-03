@@ -87,12 +87,13 @@ async function runOnMainThread(
   pair: ConversionPair,
   options: ConvertOptions,
   onProgress: (progress: ConvertProgress) => void,
-  isCancelled: () => boolean
+  isCancelled: () => boolean,
+  signal: AbortSignal
 ): Promise<WorkerOutcome | null> {
   try {
     const handler = await candidate.load();
     if (!(await handler.isSupported(pair))) return null;
-    const result = await handler.convert(input, pair.output, options, onProgress);
+    const result = await handler.convert(input, pair.output, options, onProgress, signal);
     if (isCancelled())
       return {
         ok: false,
@@ -143,8 +144,10 @@ export async function runJob(id: string): Promise<void> {
     for (const candidate of candidates) {
       if (cancelled) break;
       if (candidate.runsOn === 'main') {
+        const controller = new AbortController();
         activeCancels.set(id, () => {
           cancelled = true;
+          controller.abort();
         });
         updateJob(id, { status: 'running', handlerId: candidate.id });
         outcome = await runOnMainThread(
@@ -153,7 +156,8 @@ export async function runJob(id: string): Promise<void> {
           pair,
           options,
           onProgress,
-          () => cancelled
+          () => cancelled,
+          controller.signal
         );
         activeCancels.delete(id);
       } else {

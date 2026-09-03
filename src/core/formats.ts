@@ -184,6 +184,12 @@ export const FORMATS = define({
     category: 'video',
     royaltyFree: true,
   },
+  wmv: { mime: 'video/x-ms-asf', extensions: ['wmv', 'asf'], label: 'WMV', category: 'video', royaltyFree: false },
+  flv: { mime: 'video/x-flv', extensions: ['flv'], label: 'FLV', category: 'video', royaltyFree: false },
+  mpeg: { mime: 'video/mpeg', extensions: ['mpg', 'mpeg'], label: 'MPEG', category: 'video', royaltyFree: false },
+  threegp: { mime: 'video/3gpp', extensions: ['3gp'], label: '3GP', category: 'video', royaltyFree: false },
+  ogv: { mime: 'video/ogg', extensions: ['ogv'], label: 'OGV (Theora)', category: 'video', royaltyFree: true },
+  wma: { mime: 'audio/x-ms-wma', extensions: ['wma'], label: 'WMA', category: 'audio', royaltyFree: false },
 
   zip: {
     mime: 'application/zip',
@@ -235,6 +241,10 @@ const MIME_ALIASES: Readonly<Record<string, MimeType>> = {
   'video/avi': 'video/x-msvideo',
   'video/msvideo': 'video/x-msvideo',
   'video/x-m4v': 'video/mp4',
+  'video/x-ms-wmv': 'video/x-ms-asf',
+  'application/vnd.ms-asf': 'video/x-ms-asf',
+  'video/3gpp2': 'video/3gpp',
+  'audio/x-ms-asf': 'audio/x-ms-wma',
   'application/x-gzip': 'application/gzip',
   'application/x-zip-compressed': 'application/zip',
 };

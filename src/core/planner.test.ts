@@ -173,10 +173,12 @@ describe('the real handler lists', () => {
     // Royalty-free targets first (alphabetical by label), then the rest; audio extraction included.
     expect(validTargets(main, 'video/mp4')).toEqual([
       'audio/aiff',
+      'video/x-msvideo',
       'audio/flac',
       'image/gif',
       'video/x-matroska',
       'audio/mpeg',
+      'audio/ogg',
       'audio/opus',
       'audio/wav',
       'video/webm',
@@ -185,10 +187,23 @@ describe('the real handler lists', () => {
       'video/quicktime',
       'video/mp4',
     ]);
+    // Legacy containers reach only the ffmpeg handler; MP4 → AVI is ffmpeg-only too.
+    expect(
+      planCandidates(main, { input: 'video/x-msvideo', output: 'video/mp4' }).map((m) => m.id)
+    ).toEqual(['ffmpeg-wasm']);
+    expect(
+      planCandidates(main, { input: 'video/mp4', output: 'video/mp4' }).map((m) => m.id)
+    ).toEqual(['mediabunny-remux', 'mediabunny-transcode', 'ffmpeg-wasm']);
     expect(
       planCandidates(worker, { input: 'video/mp4', output: 'audio/mpeg' }).map((m) => m.id)
     ).toEqual(['mediabunny-audio-remux', 'mediabunny-audio']);
     expect(preferredTarget('audio/wav', validTargets(main, 'audio/wav'))).toBe('audio/mpeg');
+    expect(preferredTarget('video/x-msvideo', validTargets(main, 'video/x-msvideo'))).toBe(
+      'video/mp4'
+    );
+    expect(preferredTarget('audio/x-ms-wma', validTargets(main, 'audio/x-ms-wma'))).toBe(
+      'audio/mpeg'
+    );
   });
 
   it('pre-select sensible targets', () => {

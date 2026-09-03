@@ -22,17 +22,20 @@ Phases 1 to 3 are complete.
 - **Audio**: MP3, WAV, FLAC, M4A/AAC, OGG, Opus and AIFF in, plus the audio of any video; MP3,
   WAV, FLAC, M4A, AAC, Opus and AIFF out, with tags and album art kept by default. MP3 comes from
   LAME, FLAC from an encoder written for this project, AAC and Opus from WebCodecs.
+- **Fallback**: ffmpeg.wasm, self-hosted and fetched only when needed, covers AVI, WMV, FLV,
+  MPEG, 3GP, OGV and WMA inputs, OGG Vorbis and AVI outputs, and any pair the lighter engines
+  decline. Files above 500 MB are refused before the core even loads.
 - Batch download as ZIP, a capabilities page, and a "how it works" page.
 
-The ffmpeg.wasm fallback and launch polish are next; see `docs/DEVELOPMENT_PLAN.md`.
+Launch polish (PWA, deploy) is next; see `docs/DEVELOPMENT_PLAN.md`.
 
 ## Stack
 
 React 19 · TypeScript 5.9 · Vite 8 · Tailwind 4 · Motion (Framer Motion) · React Router ·
 Zustand · Comlink · file-type · fflate. Image codecs: jSquash (MozJPEG, libwebp, libaom,
 lodepng + oxipng, resize), libheif-js, UTIF, gifenc. Video and audio: mediabunny over WebCodecs,
-plus `@mediabunny/mp3-encoder` (LAME) and an in-house FLAC encoder. ffmpeg.wasm arrives later as
-the last resort.
+plus `@mediabunny/mp3-encoder` (LAME) and an in-house FLAC encoder. ffmpeg.wasm (`@ffmpeg/ffmpeg` with the
+GPL cores) is the last resort.
 
 ## Getting started
 
@@ -96,7 +99,6 @@ fixtures/         committed samples (see its README); tests/generate regenerates
 tests/e2e/        Playwright suites; tests/support holds the TIFF and ICC builders
 nginx/            container nginx config with COOP/COEP/CSP
 deploy/           droplet host nginx configs and compose files used by CI
-public/wasm/      self-hosted WASM binaries loaded by URL at runtime (ffmpeg, later)
 ```
 
 ## How it works
@@ -104,7 +106,7 @@ public/wasm/      self-hosted WASM binaries loaded by URL at runtime (ffmpeg, la
 1. A dropped file is identified by its bytes, not its name. Mismatches are shown, not hidden.
 2. The planner lists every target reachable from that type and ranks handlers. For images,
    targeted WASM codecs beat the browser canvas; for audio and video, hardware-accelerated
-   WebCodecs will come first; ffmpeg.wasm is always the last resort.
+   WebCodecs comes first; ffmpeg.wasm is the last resort, and its 32 MB core loads only then.
 3. A worker lazily loads the chosen handler, runs it with phase-labelled progress, and returns a Blob.
 4. The result card shows size before and after, dimensions, a preview, any warnings, and a download.
 

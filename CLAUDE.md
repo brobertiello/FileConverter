@@ -20,7 +20,8 @@ development plan, architecture notes, decision log, and deployment guide.
 1. No file bytes leave the device. No network fallback, no analytics, no third-party error reporting.
    The CSP in `nginx/isolation-headers.conf` enforces `connect-src 'self'`; never loosen it.
 2. All conversion work runs in Web Workers (`src/core/worker/`). The main thread renders UI and runs cheap probes.
-   The one exception is `svg-raster` (`runsOn: 'main'`, listed only in `src/handlers/main.ts`).
+   Exceptions are `svg-raster` and `ffmpeg-wasm` (`runsOn: 'main'`, listed only in
+   `src/handlers/main.ts`); ffmpeg orchestrates from the main thread, its work runs in its own worker.
 3. Detect types by magic bytes (`src/core/detect.ts`), never by extension alone.
 4. Runtime capability checks only. Never hardcode "browser X can't do Y"; probe through `src/core/capabilities.ts`.
 5. Patent-murky capabilities (HEVC, AAC, HEIC encode) declare a `legalGate` on the handler and are switched in `src/config/legal.ts`.
@@ -47,6 +48,10 @@ development plan, architecture notes, decision log, and deployment guide.
 - Audio conversions go through `src/handlers/audio/shared/`: `plan` (pure) → `convert` (mediabunny
   `Conversion` with the LAME MP3 encoder and the in-house FLAC encoder registered as custom
   encoders; AIFF bridged through WAV). Tags are kept by default for audio, stripped elsewhere.
+- The ffmpeg fallback lives in `src/handlers/ffmpeg/`: `args` (pure, unit-tested argv builder) →
+  `core` (one instance per page, both cores as hashed assets, multithreaded only when isolated) →
+  `handler` (size gate before load, job queue, `terminate()` on cancel). Keep `-threads` ≤ 4 (the
+  core's pthread pool is 32 and ffmpeg deadlocks past it) and never emit libvpx-vp9 (it crashes).
 - Planner preference: remux > native > wasm > ffmpeg for audio/video, remux > wasm > native >
   ffmpeg for images, then cheapest. The runner tries candidates in order and falls through when one fails.
 - Two TypeScript programs: `tsconfig.app.json` (DOM lib) and `tsconfig.worker.json` (WebWorker lib).

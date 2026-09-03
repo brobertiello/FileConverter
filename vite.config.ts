@@ -28,6 +28,8 @@ const wasmCodecPackages = [
   '@jsquash/resize',
   'libheif-js',
   '@mediabunny/mp3-encoder',
+  '@ffmpeg/ffmpeg',
+  '@ffmpeg/util',
 ];
 
 export default defineConfig({
@@ -60,6 +62,11 @@ export default defineConfig({
     target: 'es2022',
     // libheif is a 1.4 MB lazy chunk by design; do not warn about it on every build.
     chunkSizeWarningLimit: 1600,
+    /**
+     * ffmpeg's pthread worker is tiny but must stay a real file: spawned from an inlined data:
+     * URL it could not resolve the core module, and the CSP only allows same-origin workers.
+     */
+    assetsInlineLimit: (filePath) => (/ffmpeg-core.worker/.test(filePath) ? false : undefined),
   },
   test: {
     environment: 'node',
