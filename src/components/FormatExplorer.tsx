@@ -33,18 +33,24 @@ function writeCollapsed(collapsed: boolean): void {
  * remembers whether it was left open; on phones the same header opens the map as a modal,
  * since a wall of chips below the fold reads badly on a small screen.
  */
-export function FormatExplorer() {
+export function FormatExplorer({ compact = false }: { compact?: boolean }) {
   const experimental = useJobs((state) => state.settings.experimental);
   const phone = useIsPhone();
   const navigate = useNavigate();
   const [open, setOpen] = useState(() => !readCollapsed());
+  // With files on the page the map starts folded; opening it then is not remembered.
+  const [openWhileCompact, setOpenWhileCompact] = useState(false);
   const mapId = useId();
-  const expanded = !phone && open;
+  const expanded = !phone && (compact ? openWhileCompact : open);
   const formatCount = countFormats(experimental);
 
   const toggle = () => {
     if (phone) {
       void navigate('/formats');
+      return;
+    }
+    if (compact) {
+      setOpenWhileCompact((current) => !current);
       return;
     }
     setOpen((current) => {

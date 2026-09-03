@@ -1,5 +1,6 @@
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Link } from 'react-router-dom';
+import { AutoHeight } from '../components/AutoHeight';
 import { Brand } from '../components/Brand';
 import { DropZone } from '../components/DropZone';
 import { ExperimentalSwitch } from '../components/ExperimentalSwitch';
@@ -9,60 +10,111 @@ import { JobList } from '../components/JobList';
 import { useJobs } from '../store/jobs';
 
 const settle = { duration: 0.3, ease: [0.22, 1, 0.36, 1] as const };
+const fade = {
+  initial: { opacity: 0 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0 },
+  transition: { duration: 0.15 },
+};
+
+/** The two links and the experimental switch. Icon-only on phones once the page is focused. */
+function Tools({ compact }: { compact: boolean }) {
+  const textClass = compact ? 'max-sm:sr-only' : '';
+  return (
+    <div className={`flex flex-wrap items-center gap-2 ${compact ? 'shrink-0' : ''}`}>
+      <Link
+        to="/how-it-works"
+        className={`btn-outline ${compact ? 'max-sm:size-9 max-sm:p-0' : 'max-sm:px-2'}`}
+        data-testid="open-how-it-works"
+        title="How it works"
+      >
+        <PropertyGlyph icon="route" className="size-4" toned />
+        <span className={textClass}>How it works</span>
+      </Link>
+      <Link
+        to="/capabilities"
+        className={`btn-outline ${compact ? 'max-sm:size-9 max-sm:p-0' : 'max-sm:px-2'}`}
+        data-testid="open-capabilities"
+        title="Capabilities"
+      >
+        <PropertyGlyph icon="cpu" className="size-4" toned />
+        <span className={textClass}>Capabilities</span>
+      </Link>
+      <ExperimentalSwitch className={compact ? '' : 'ml-auto'} />
+    </div>
+  );
+}
 
 /**
- * Three bands: the introduction stays at the top, the drop zone and the files sit centred in
- * whatever height the viewport spares, and the format map is pinned to the bottom. When the
- * list gains or loses a card the centred band re-centres, and the drop zone glides rather
- * than jumps; height changes that animate on their own (a drawer, the map folding) move it
- * frame by frame through the flex layout.
+ * The introduction. Full while the page is empty; once a file is on the page it shrinks to one
+ * row (title and tools) so the files take the room. The two states crossfade inside an
+ * animated height.
+ */
+function Hero({ compact }: { compact: boolean }) {
+  return (
+    <AutoHeight>
+      <AnimatePresence mode="wait" initial={false}>
+        {compact ? (
+          <motion.section
+            key="compact"
+            {...fade}
+            className="flex items-center gap-3"
+            data-testid="hero"
+            data-compact="true"
+          >
+            <Brand className="size-7 shrink-0" />
+            <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight sm:text-2xl">
+              Convert files<span className="text-slate-500">…</span>
+            </h1>
+            <Tools compact />
+          </motion.section>
+        ) : (
+          <motion.section
+            key="full"
+            {...fade}
+            className="flex flex-col gap-4"
+            data-testid="hero"
+            data-compact="false"
+          >
+            <div className="flex items-center gap-3">
+              <Brand className="size-8 shrink-0 sm:size-9" />
+              <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+                Convert files{' '}
+                <strong className="font-extrabold text-white">without uploading</strong> them.
+              </h1>
+            </div>
+            <p className="max-w-2xl text-balance text-slate-400">
+              Images, audio and video, converted by your own browser. Nothing leaves your device.
+            </p>
+            <Tools compact={false} />
+          </motion.section>
+        )}
+      </AnimatePresence>
+    </AutoHeight>
+  );
+}
+
+/**
+ * Three bands: the introduction at the top, the drop zone and the files centred in whatever
+ * height the viewport spares, and the format map pinned to the bottom. With files on the page
+ * the introduction and the drop zone shrink and the map folds, so the files get the room; an
+ * empty list brings everything back.
  */
 export function ConvertPage() {
-  // Re-render on list changes so the position animations below see the new layout.
-  useJobs((state) => state.jobs.length);
+  const compact = useJobs((state) => state.jobs.length > 0);
   return (
     <>
-      <section className="flex flex-col gap-4" data-testid="hero">
-        <div className="flex items-center gap-3">
-          <Brand className="size-8 shrink-0 sm:size-9" />
-          <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-            Convert files <strong className="font-extrabold text-white">without uploading</strong>{' '}
-            them.
-          </h1>
-        </div>
-        <p className="max-w-2xl text-balance text-slate-400">
-          Images, audio and video, converted by your own browser. Nothing leaves your device.
-        </p>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/how-it-works"
-            className="btn-outline max-sm:px-2"
-            data-testid="open-how-it-works"
-          >
-            <PropertyGlyph icon="route" className="size-4" toned />
-            How it works
-          </Link>
-          <Link
-            to="/capabilities"
-            className="btn-outline max-sm:px-2"
-            data-testid="open-capabilities"
-          >
-            <PropertyGlyph icon="cpu" className="size-4" toned />
-            Capabilities
-          </Link>
-          <ExperimentalSwitch className="ml-auto" />
-        </div>
-      </section>
+      <Hero compact={compact} />
       <div className="flex flex-1 flex-col justify-center gap-8" data-testid="work-area">
         <motion.div layout="position" transition={settle}>
-          <DropZone />
+          <DropZone compact={compact} />
         </motion.div>
         <motion.div layout="position" transition={settle} className="empty:hidden">
           <JobList />
         </motion.div>
       </div>
       <div className="mt-auto">
-        <FormatExplorer />
+        <FormatExplorer compact={compact} />
       </div>
     </>
   );

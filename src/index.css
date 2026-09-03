@@ -146,6 +146,8 @@ dialog.modal {
   inset: 0;
   width: 100vw;
   height: 100vh;
+  /* The visible viewport on phones, where 100vh reaches behind the browser chrome. */
+  height: 100dvh;
   max-width: none;
   max-height: none;
   margin: 0;
@@ -155,6 +157,13 @@ dialog.modal {
   color: inherit;
   display: none;
   place-items: center;
+  /* The dialog itself never scrolls (the UA default is auto); only the panel body does. */
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.modal .modal-body {
+  overscroll-behavior: contain;
 }
 
 dialog.modal[open] {

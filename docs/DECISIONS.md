@@ -483,3 +483,21 @@ privacy emerald, the machine amber. The properties table keeps colouring its gly
 
 The footer credits the developer instead of repeating the privacy line, which the hero, the
 drop zone and both modals already state.
+
+## D51 — The page focuses once a file is on it
+
+With files on the page the introduction is in the way, so the page has two states driven by
+`jobs.length` (2026-09-03). Empty: the full hero (title, subtitle, tools on their own row), the
+tall drop zone and the Formats map as the user left it. Focused: one row with "Convert files…"
+and the tools (icon-only on phones), no subtitle, a one-line drop zone on wide screens and a
+two-thirds "Choose files" plus one-third "Paste" pair on phones, and the map folded (it can
+still be opened, without that being remembered). Emptying the list brings everything back.
+The two hero and drop-zone states crossfade inside an animated height (`AutoHeight` with
+`AnimatePresence mode="wait"`), so the layout change is a settle rather than a jump.
+
+Two modal fixes from phone use: the native dialog now has `overflow: hidden` (the UA default
+is `auto`, which let the whole panel scroll off-screen when 100vh reached behind the browser
+chrome) and a `100dvh` height, the panel caps at `88dvh`, and the page behind is pinned with a
+fixed body as well as `overflow: hidden` on the root, since iOS Safari scrolls through the
+latter. On phones the modal lead moves behind an "i" beside the title so the header stays one
+line.

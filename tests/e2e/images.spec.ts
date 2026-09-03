@@ -338,8 +338,44 @@ test.describe('pages', () => {
     await expect(page.getByRole('tooltip')).toBeVisible();
   });
 
+  test('the page focuses once a file is added and relaxes when the list is emptied', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('hero')).toHaveAttribute('data-compact', 'false');
+    await expect(page.getByTestId('format-explorer')).toHaveAttribute('data-open', 'true');
+    await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
+    await expect(page.getByTestId('hero')).toHaveAttribute('data-compact', 'true');
+    await expect(page.getByTestId('hero')).toContainText('Convert files…');
+    await expect(page.getByTestId('hero')).not.toContainText('without uploading');
+    await expect(page.getByTestId('drop-zone')).toHaveAttribute('data-compact', 'true');
+    await expect(page.getByTestId('format-explorer')).toHaveAttribute('data-open', 'false');
+    // The tools are still there, on the title's row.
+    await expect(page.getByTestId('open-capabilities')).toBeVisible();
+    await page.getByRole('button', { name: /^Remove / }).click();
+    await expect(page.getByTestId('hero')).toHaveAttribute('data-compact', 'false');
+    await expect(page.getByTestId('format-explorer')).toHaveAttribute('data-open', 'true');
+    await expect(page.getByTestId('drop-zone-privacy')).toBeVisible();
+  });
+
   test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 800 } });
+
+    test('with a file on the page the drop zone becomes a choose and a paste button', async ({
+      page,
+    }) => {
+      await page.goto('/');
+      await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
+      await expect(page.getByTestId('choose-files')).toBeVisible();
+      await expect(page.getByTestId('paste-button')).toContainText('Paste');
+      const choose = await page.getByTestId('choose-files').boundingBox();
+      const paste = await page.getByTestId('paste-button').boundingBox();
+      expect(choose!.width / paste!.width).toBeGreaterThan(1.7);
+      // The tool links keep their icons only.
+      const link = page.getByTestId('open-capabilities');
+      await expect(link).toBeVisible();
+      expect((await link.boundingBox())!.width).toBeLessThan(48);
+    });
 
     test('the Formats header opens the map as a modal instead of unfolding it', async ({
       page,

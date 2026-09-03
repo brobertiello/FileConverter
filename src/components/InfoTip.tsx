@@ -18,7 +18,7 @@ export function InfoTip({
   /** Accessible name of the icon. */
   label?: string;
   className?: string;
-  testId?: string;
+  testId?: string | undefined;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
