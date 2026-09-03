@@ -36,8 +36,9 @@ interface GlobalWithMedia {
 
 const g = globalThis as unknown as GlobalWithMedia;
 
+/* Level 4.0 for H.264: the level in the codec string caps the frame size, and 720p exceeds 3.0. */
 export const VIDEO_CODEC_PROBES: ReadonlyArray<{ id: string; label: string; codec: string }> = [
-  { id: 'h264', label: 'H.264 / AVC encode', codec: 'avc1.42E01E' },
+  { id: 'h264', label: 'H.264 / AVC encode', codec: 'avc1.42E028' },
   { id: 'hevc', label: 'H.265 / HEVC encode', codec: 'hvc1.1.6.L93.B0' },
   { id: 'vp9', label: 'VP9 encode', codec: 'vp09.00.10.08' },
   { id: 'av1', label: 'AV1 encode', codec: 'av01.0.04M.08' },

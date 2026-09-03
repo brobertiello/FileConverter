@@ -287,12 +287,43 @@ never promise what the pipeline does not do. Two new options came with it: `keep
 colour profile on purpose) and `keepArtwork` (keep tags but not the cover). Files the probe
 cannot read (legacy containers only ffmpeg opens) still get the switches, with "unknown" before.
 
-## D38 — Two-item header, an About page with a format map
+## D38 — Three-item centred header, a How-it-works page with a format map
 
-The header is "Convert" and "About" (2026-09-03). The trust pill moved to the footer and the
-global "Strip all metadata" switch into the file-list toolbar, where it sits next to the files it
-affects. About merges the old How-it-works and links to the capabilities page; its centrepiece is
+The header is "Convert", "How it works" and "Capabilities", centred (2026-09-03; it was briefly
+"Convert" and "About" the same day). The trust pill moved to the footer and the global "Strip all
+metadata" switch into the file-list toolbar, where it sits next to the files it affects. The
+How-it-works page was rebuilt with icons and key phrases; its centrepiece is
 `FormatExplorer`: every format the registry reads or writes as a chip, and picking one lights up
 every reachable target with the engine the planner would use (copy, native, wasm, ffmpeg) while
 the rest dim. It is computed from `validTargets` and `planCandidates`, the same calls the
-converter makes, so it cannot drift from the app.
+converter makes, so it cannot drift from the app. Chips never change size: the engine is a fixed
+dot that only changes colour, because a text badge appearing inside a chip reflowed the whole
+row on every click; colours and opacity ease over 300 ms.
+
+## D39 — An eye on the metadata itself
+
+Rows in the properties panel that stand for real data (camera and date, location, colour
+profile, tags, album art, the tracks) carry an eye button that unfolds the data, read only:
+recognisable EXIF fields, the GPS position in decimal degrees (with no map link: opening one
+would send the coordinates to a third party), the ICC profile's name, the tag values, the cover
+image itself. The probe collects these in the worker (`summary.ts` reads EXIF, GPS and ICC
+headers; mediabunny gives tags and pictures), so the eye costs nothing at click time. A partial
+GPS block (one coordinate) is shown as partial rather than hidden.
+
+## D40 — The capabilities page describes this machine and measures it
+
+Brandon wanted the page to say what the PC can do and how long things take (2026-09-03).
+`src/core/device.ts` reads what the browser exposes (cores, approximate memory, platform, GPU
+renderer, storage quota, downlink, isolation) and `src/core/estimates.ts` turns that into plain
+statements whose numbers mirror the runtime (pool size, ffmpeg thread cap, the memory gates).
+A "Measure" button runs `src/core/bench.ts` in a pool worker: 90 synthetic 640×360 frames
+through the first WebCodecs encoder that accepts the config (hardware preferred) and a 1600×1200
+WebP encode through the same jSquash path the converter uses, from which the page estimates a
+10-second 1080p re-encode and a 12-megapixel photo. Nothing leaves the page; the measurement is
+opt-in because it burns a few seconds of CPU.
+
+## D41 — Cards animate the drawer, not themselves
+
+The job card's `layout` animation scaled the whole card while the options drawer mounted, which
+read as a rubber band. The card now animates position only and the drawer animates its own
+height from zero with an ease-out curve; the eye details do the same.

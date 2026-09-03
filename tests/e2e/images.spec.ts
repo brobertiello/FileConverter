@@ -307,25 +307,31 @@ test.describe('pages', () => {
     await expect(table).toBeVisible({ timeout: 30_000 });
     await expect(table).toContainText('Cross-origin isolated');
     await expect(table.locator('tbody tr').first()).toContainText('yes');
+    // The device section reads what the browser exposes and turns it into plain statements.
+    await expect(page.getByTestId('device-stats')).toContainText('cores');
+    await expect(page.getByTestId('implication-parallel')).toBeVisible();
+    await page.getByTestId('measure-button').click();
+    await expect(page.getByTestId('implication-video')).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByTestId('implication-image')).toContainText('WebP');
   });
 
-  test('about page explains the app; its format map lights up what a format can become', async ({
+  test('how-it-works page explains the app; its format map lights up what a format can become', async ({
     page,
   }) => {
-    await page.goto('/about');
-    await expect(page.getByRole('heading', { name: 'About' })).toBeVisible();
+    await page.goto('/how-it-works');
+    await expect(page.getByRole('heading', { name: 'How it works' })).toBeVisible();
     const chip = (mime: string) =>
       page.locator('[data-testid="format-chip"][data-mime="' + mime + '"]');
     await expect(chip('image/heic')).toBeVisible();
     await chip('image/png').click();
     await expect(chip('image/png')).toHaveAttribute('data-state', 'source');
     await expect(chip('image/jpeg')).toHaveAttribute('data-state', 'target');
-    await expect(chip('image/jpeg')).toContainText('wasm');
+    await expect(chip('image/jpeg')).toHaveAttribute('data-engine', 'wasm');
     await expect(chip('audio/mpeg')).toHaveAttribute('data-state', 'dimmed');
     await expect(page.getByTestId('format-explorer')).toContainText('can become');
     await chip('video/quicktime').click();
     await expect(chip('video/mp4')).toHaveAttribute('data-state', 'target');
-    await expect(chip('video/mp4')).toContainText('copy');
+    await expect(chip('video/mp4')).toHaveAttribute('data-engine', 'remux');
     await expect(chip('image/png')).toHaveAttribute('data-state', 'dimmed');
   });
 });

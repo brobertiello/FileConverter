@@ -63,6 +63,11 @@ const api: ConvertWorkerApi = {
     const { probeFacts } = await import('../probe');
     return probeFacts(input);
   },
+
+  async benchmark() {
+    const { runBenchmark } = await import('../bench');
+    return runBenchmark();
+  },
 };
 
 Comlink.expose(api);

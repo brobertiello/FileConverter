@@ -1,15 +1,38 @@
 import { useMemo, useState } from 'react';
-import { FORMATS, labelForMime, type FormatInfo } from '../core/formats';
+import { FORMATS, type FormatInfo } from '../core/formats';
 import { planCandidates, validTargets } from '../core/planner';
 import { registry } from '../core/run';
 import type { HandlerStrategy, MimeType } from '../core/types';
 
-const ENGINE: Record<HandlerStrategy, { short: string; long: string; className: string }> = {
-  remux: { short: 'copy', long: 'stream copy, no re-encode', className: 'text-emerald-300' },
-  native: { short: 'native', long: "the browser's own codecs", className: 'text-sky-300' },
-  wasm: { short: 'wasm', long: 'a small WebAssembly codec', className: 'text-violet-300' },
-  ffmpeg: { short: 'ffmpeg', long: 'the ffmpeg.wasm fallback', className: 'text-amber-300' },
-};
+const ENGINES: HandlerStrategy[] = ['remux', 'native', 'wasm', 'ffmpeg'];
+
+const ENGINE: Record<HandlerStrategy, { short: string; long: string; dot: string; text: string }> =
+  {
+    remux: {
+      short: 'copy',
+      long: 'stream copy, no re-encode',
+      dot: 'bg-emerald-400',
+      text: 'text-emerald-300',
+    },
+    native: {
+      short: 'native',
+      long: "the browser's own codecs",
+      dot: 'bg-sky-400',
+      text: 'text-sky-300',
+    },
+    wasm: {
+      short: 'wasm',
+      long: 'a small WebAssembly codec',
+      dot: 'bg-violet-400',
+      text: 'text-violet-300',
+    },
+    ffmpeg: {
+      short: 'ffmpeg',
+      long: 'the ffmpeg.wasm fallback',
+      dot: 'bg-amber-400',
+      text: 'text-amber-300',
+    },
+  };
 
 interface Chip {
   mime: MimeType;
@@ -47,11 +70,15 @@ function buildChips(): Array<{
 
 type ChipState = 'idle' | 'source' | 'target' | 'dimmed';
 
+/*
+ * Chips never change size: the engine is a fixed dot that only changes colour, so lighting a
+ * format up cannot reflow its neighbours. Colours and opacity ease over 300 ms.
+ */
 const CHIP_CLASS: Record<ChipState, string> = {
   idle: 'border-slate-700 bg-slate-900/60 text-slate-200 hover:border-slate-500 hover:text-white',
   source: 'border-sky-300 bg-sky-400/15 text-white ring-2 ring-sky-400/40',
   target: 'border-emerald-400/60 bg-emerald-400/10 text-emerald-100',
-  dimmed: 'border-slate-800 bg-slate-950/40 text-slate-600',
+  dimmed: 'border-slate-800 bg-slate-950/40 text-slate-500 opacity-45',
 };
 
 /**
@@ -81,14 +108,11 @@ export function FormatExplorer() {
   const sourceChip = source
     ? groups.flatMap((g) => g.chips).find((chip) => chip.mime === source)
     : undefined;
-  const enginesUsed = reach
-    ? [...new Set([...reach.values()].filter((s): s is HandlerStrategy => s !== undefined))]
-    : [];
 
   return (
     <div className="card flex flex-col gap-5 p-4 sm:p-5" data-testid="format-explorer">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm text-slate-300">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-slate-300" aria-live="polite">
           {sourceChip ? (
             <>
               <span className="font-semibold text-white">{sourceChip.label}</span>
@@ -109,11 +133,14 @@ export function FormatExplorer() {
             <>Pick a format to see everything it can become.</>
           )}
         </p>
-        {source && (
-          <button type="button" className="btn-ghost -my-1" onClick={() => setSource(null)}>
-            Clear
-          </button>
-        )}
+        <button
+          type="button"
+          className={`btn-ghost -my-1 transition-opacity duration-300 ${source ? '' : 'invisible opacity-0'}`}
+          onClick={() => setSource(null)}
+          tabIndex={source ? 0 : -1}
+        >
+          Clear
+        </button>
       </div>
 
       {groups.map((group) => (
@@ -123,6 +150,11 @@ export function FormatExplorer() {
             {group.chips.map((chip) => {
               const state = stateOf(chip);
               const engine = state === 'target' ? reach?.get(chip.mime) : undefined;
+              const dot = engine
+                ? ENGINE[engine].dot
+                : state === 'source'
+                  ? 'bg-sky-300'
+                  : 'bg-slate-700';
               return (
                 <button
                   key={chip.mime}
@@ -130,19 +162,17 @@ export function FormatExplorer() {
                   data-testid="format-chip"
                   data-mime={chip.mime}
                   data-state={state}
+                  data-engine={engine ?? ''}
                   aria-pressed={state === 'source'}
+                  title={engine ? `${chip.label}: ${ENGINE[engine].long}` : undefined}
                   onClick={() => setSource(chip.mime === source ? null : chip.mime)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none ${CHIP_CLASS[state]}`}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-sm transition-[color,background-color,border-color,opacity,box-shadow] duration-300 ease-out focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none ${CHIP_CLASS[state]}`}
                 >
+                  <span
+                    aria-hidden="true"
+                    className={`size-1.5 shrink-0 rounded-full transition-colors duration-300 ${dot}`}
+                  />
                   {chip.label}
-                  {engine && (
-                    <span
-                      className={`text-[0.65rem] font-semibold tracking-wide uppercase ${ENGINE[engine].className}`}
-                      title={ENGINE[engine].long}
-                    >
-                      {ENGINE[engine].short}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -150,27 +180,23 @@ export function FormatExplorer() {
         </div>
       ))}
 
-      {source && enginesUsed.length > 0 && (
-        <p className="text-xs text-slate-500">
-          {enginesUsed.map((engine, index) => (
-            <span key={engine}>
-              {index > 0 && ' · '}
-              <span className={`font-semibold uppercase ${ENGINE[engine].className}`}>
+      <div className="flex flex-col gap-1.5 text-xs text-slate-500">
+        <p className="flex flex-wrap gap-x-4 gap-y-1">
+          {ENGINES.map((engine) => (
+            <span key={engine} className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className={`size-1.5 rounded-full ${ENGINE[engine].dot}`} />
+              <span className={`font-semibold uppercase ${ENGINE[engine].text}`}>
                 {ENGINE[engine].short}
-              </span>{' '}
+              </span>
               {ENGINE[engine].long}
             </span>
           ))}
-          . Shown is the first choice; the converter tries the next engine when one declines.
         </p>
-      )}
-      {!source && (
-        <p className="text-xs text-slate-500">
-          {groups.reduce((n, g) => n + g.chips.length, 0)} formats. Inputs are detected from their
-          bytes, so a mislabeled file still lands in the right place ({labelForMime('image/heic')}{' '}
-          named .jpg, say).
+        <p>
+          The dot shows the first choice; the converter tries the next engine when one declines.
+          Inputs are detected from their bytes, so a mislabeled file still lands in the right place.
         </p>
-      )}
+      </div>
     </div>
   );
 }

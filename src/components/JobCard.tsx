@@ -1,4 +1,4 @@
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useId, useState } from 'react';
 import { formatBytes } from '../core/errors';
 import { formatForMime, labelForMime } from '../core/formats';
@@ -154,7 +154,7 @@ export function JobCard({ job }: { job: Job }) {
 
   return (
     <motion.li
-      layout
+      layout="position"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.98 }}
@@ -264,11 +264,21 @@ export function JobCard({ job }: { job: Job }) {
         </div>
       )}
 
-      {showOptions && job.targets.length > 0 && (
-        <div id={drawerId}>
-          <OptionsDrawer job={job} />
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {showOptions && job.targets.length > 0 && (
+          <motion.div
+            key="drawer"
+            id={drawerId}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ height: { duration: 0.28, ease: [0.22, 1, 0.36, 1] }, opacity: { duration: 0.2 } }}
+            className="overflow-hidden"
+          >
+            <OptionsDrawer job={job} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {busy && (
         <div className="mt-4">

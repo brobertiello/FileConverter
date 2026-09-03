@@ -56,6 +56,9 @@ development plan, architecture notes, decision log, and deployment guide.
 - Files are probed in a worker after detection (`src/core/probe.ts`) into `job.facts`;
   `src/core/facts.ts` (pure, unit-tested) turns facts + target + options into the property rows
   the drawer's `PropertiesPanel` renders, and its capability tables must mirror the handlers.
+- The capabilities page reads the device (`src/core/device.ts`), explains it (`src/core/estimates.ts`,
+  pure and unit-tested; its numbers must mirror the pool size, thread cap and memory gates) and
+  measures encoders on demand (`src/core/bench.ts` in a pool worker).
 - Offline lives in `src/sw/`: `strategy.ts` (pure, unit-tested) → `service.worker.ts` (built to
   `dist/sw.js` by the plugin in `vite.config.ts`) → `register.ts` (production only). Playwright
   blocks service workers globally; only `tests/e2e/pwa.spec.ts` opts in.

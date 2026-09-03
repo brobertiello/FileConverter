@@ -29,8 +29,13 @@ Phases 1 to 3 are complete.
 
 - **Properties, not settings**: each file is probed when added, and the options drawer shows
   every property (transparency, EXIF, location, colour profile, tags, album art, tracks…) as it
-  is in the file and as it will be in the result, with a switch wherever there is a choice.
-- **A format map** on the About page: pick a format and everything it can become lights up, with
+  is in the file and as it will be in the result, with a switch wherever there is a choice and
+  an eye that unfolds the metadata itself (EXIF fields, GPS position, profile name, tags, the
+  cover art).
+- **Capabilities that mean something**: the capabilities page describes this machine (cores,
+  memory, GPU, storage, isolation), says what that means for conversions, and can measure the
+  native and WebAssembly encode speed on demand.
+- **A format map** on the How-it-works page: pick a format and everything it can become lights up, with
   the engine that does the work.
 - **Works offline** after the first visit: a service worker keeps the app shell and every codec
   it has used, so the PWA installs to a phone or desktop and converts with no connection at all.

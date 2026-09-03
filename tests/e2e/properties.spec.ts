@@ -25,6 +25,14 @@ test.describe('properties panel', () => {
     await expect(row('alpha')).toHaveAttribute('data-before', 'absent');
     await expect(card.getByTestId('keep-gps')).toBeDisabled();
 
+    // The eye shows the metadata itself, read-only.
+    await card.getByTestId('details-exif').click();
+    await expect(card.getByTestId('details-panel-exif')).toContainText('FixtureCam');
+    await card.getByTestId('details-icc').click();
+    await expect(card.getByTestId('details-panel-icc')).toContainText('Fixture Display P3');
+    await card.getByTestId('details-exif').click();
+    await expect(card.getByTestId('details-panel-exif')).toHaveCount(0);
+
     await card.getByTestId('keep-metadata').check();
     await expect(row('exif')).toHaveAttribute('data-after', 'kept');
     await expect(row('gps')).toHaveAttribute('data-after', 'removed');
@@ -73,6 +81,10 @@ test.describe('properties panel', () => {
     await expect(row('artwork')).toHaveAttribute('data-before', 'present');
     await expect(row('artwork')).toHaveAttribute('data-after', 'kept');
     await expect(row('audio')).toContainText('stereo');
+    await card.getByTestId('details-tags').click();
+    await expect(card.getByTestId('details-panel-tags')).toContainText('Fixture Tone');
+    await card.getByTestId('details-artwork').click();
+    await expect(card.getByTestId('details-panel-artwork').locator('img')).toBeVisible();
 
     await card.getByTestId('keep-artwork').uncheck();
     await expect(row('artwork')).toHaveAttribute('data-after', 'removed');

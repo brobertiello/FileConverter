@@ -24,6 +24,16 @@ export interface ImageFacts {
   thumbnail: boolean;
   /** EXIF orientation 1–8; 1 means upright or no tag. */
   orientation: number;
+  /** Extras for the "eye": what the metadata actually says. */
+  dimensions?: { width: number; height: number };
+  exifSummary?: SummaryItem[];
+  gpsPosition?: { latitude?: number; longitude?: number; altitude?: number } | null;
+  iccInfo?: { description: string | null; colorSpace: string; bytes: number };
+}
+
+export interface SummaryItem {
+  label: string;
+  value: string;
 }
 
 export interface MediaFacts {
@@ -38,7 +48,13 @@ export interface MediaFacts {
   tags: string[];
   /** Embedded pictures (album art, cover). */
   artwork: number;
+  /** Extras for the "eye". */
+  tagValues?: SummaryItem[];
+  artworkPreview?: { dataUrl: string; mimeType: string; bytes: number } | null;
 }
+
+export type RowDetails =
+  { kind: 'list'; items: SummaryItem[] } | { kind: 'image'; dataUrl: string; caption: string };
 
 export interface NoFacts {
   kind: 'none';
@@ -72,6 +88,8 @@ export interface PropertyRow {
   after: { state: AfterState; detail?: string };
   /** Present when the user can decide the fate of this property. */
   toggle?: { key: ToggleKey; on: boolean; disabled?: boolean; reason?: string };
+  /** What the "eye" reveals: the metadata itself, read-only. */
+  details?: RowDetails;
 }
 
 export type Engine = 'remux' | 'native' | 'wasm' | 'ffmpeg';
@@ -151,6 +169,117 @@ const present = (detail?: string): PropertyRow['before'] =>
 const absent: PropertyRow['before'] = { state: 'absent' };
 const after = (state: AfterState, detail?: string): PropertyRow['after'] =>
   detail ? { state, detail } : { state };
+
+function formatPosition(p: { latitude?: number; longitude?: number; altitude?: number }): string {
+  const parts: string[] = [];
+  if (p.latitude !== undefined) {
+    parts.push(`${Math.abs(p.latitude).toFixed(5)}° ${p.latitude >= 0 ? 'N' : 'S'}`);
+  }
+  if (p.longitude !== undefined) {
+    parts.push(`${Math.abs(p.longitude).toFixed(5)}° ${p.longitude >= 0 ? 'E' : 'W'}`);
+  }
+  if (p.latitude === undefined || p.longitude === undefined) {
+    parts.push(p.latitude === undefined ? 'latitude missing' : 'longitude missing');
+  }
+  if (p.altitude !== undefined) parts.push(`${Math.round(p.altitude)} m`);
+  return parts.join(', ');
+}
+
+function withImageDetails(rows: PropertyRow[], facts: ImageFacts): PropertyRow[] {
+  const detailsFor = (id: string): RowDetails | undefined => {
+    switch (id) {
+      case 'alpha':
+        return facts.dimensions
+          ? {
+              kind: 'list',
+              items: [
+                {
+                  label: 'Pixel size',
+                  value: `${facts.dimensions.width}×${facts.dimensions.height}`,
+                },
+              ],
+            }
+          : undefined;
+      case 'exif':
+        return facts.exifSummary?.length ? { kind: 'list', items: facts.exifSummary } : undefined;
+      case 'gps':
+        return facts.gpsPosition
+          ? {
+              kind: 'list',
+              items: [
+                { label: 'Position', value: formatPosition(facts.gpsPosition) },
+                {
+                  label: 'Map',
+                  value: 'not linked: opening a map would send the coordinates to a third party',
+                },
+              ],
+            }
+          : undefined;
+      case 'icc':
+        return facts.iccInfo
+          ? {
+              kind: 'list',
+              items: [
+                { label: 'Profile', value: facts.iccInfo.description ?? 'unnamed profile' },
+                { label: 'Colour space', value: facts.iccInfo.colorSpace || 'unknown' },
+                { label: 'Size', value: `${(facts.iccInfo.bytes / 1024).toFixed(1)} KB` },
+              ],
+            }
+          : undefined;
+      default:
+        return undefined;
+    }
+  };
+  return rows.map((row) => {
+    const details = detailsFor(row.id);
+    return details ? { ...row, details } : row;
+  });
+}
+
+function withMediaDetails(rows: PropertyRow[], facts: MediaFacts): PropertyRow[] {
+  const detailsFor = (id: string): RowDetails | undefined => {
+    switch (id) {
+      case 'tags':
+        return facts.tagValues?.length ? { kind: 'list', items: facts.tagValues } : undefined;
+      case 'artwork':
+        return facts.artworkPreview
+          ? {
+              kind: 'image',
+              dataUrl: facts.artworkPreview.dataUrl,
+              caption: `${facts.artworkPreview.mimeType}, ${(facts.artworkPreview.bytes / 1024).toFixed(0)} KB`,
+            }
+          : undefined;
+      case 'video':
+        return facts.video
+          ? {
+              kind: 'list',
+              items: [
+                { label: 'Codec', value: codecLabel(facts.video.codec) },
+                { label: 'Frame size', value: `${facts.video.width}×${facts.video.height}` },
+                { label: 'Rotation', value: `${facts.video.rotation}°` },
+                { label: 'Duration', value: `${facts.duration.toFixed(1)} s` },
+              ],
+            }
+          : undefined;
+      case 'audio':
+        return facts.audio.length
+          ? {
+              kind: 'list',
+              items: facts.audio.map((track, index) => ({
+                label: facts.audio.length > 1 ? `Track ${index + 1}` : 'Track',
+                value: `${codecLabel(track.codec)}, ${track.channels} ch, ${track.sampleRate} Hz`,
+              })),
+            }
+          : undefined;
+      default:
+        return undefined;
+    }
+  };
+  return rows.map((row) => {
+    const details = detailsFor(row.id);
+    return details ? { ...row, details } : row;
+  });
+}
 
 function imageRows(facts: ImageFacts, ctx: DescribeContext): PropertyRow[] {
   const { target, options, stripAll } = ctx;
@@ -290,7 +419,7 @@ function imageRows(facts: ImageFacts, ctx: DescribeContext): PropertyRow[] {
     });
   }
 
-  return rows;
+  return withImageDetails(rows, facts);
 }
 
 function mediaRows(facts: MediaFacts, ctx: DescribeContext): PropertyRow[] {
@@ -448,7 +577,7 @@ function mediaRows(facts: MediaFacts, ctx: DescribeContext): PropertyRow[] {
     });
   }
 
-  return rows;
+  return withMediaDetails(rows, facts);
 }
 
 /**

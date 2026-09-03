@@ -1,4 +1,10 @@
 import { readImageMetadata } from '../handlers/image/shared/metadata';
+import { parseExif } from '../handlers/image/shared/metadata/exif';
+import {
+  describeIcc,
+  exifGpsPosition,
+  summarizeExif,
+} from '../handlers/image/shared/metadata/summary';
 import {
   readU16BE,
   readU16LE,
@@ -89,9 +95,65 @@ export function exifHasThumbnail(tiff: Uint8Array): boolean {
   return false;
 }
 
+/** Pixel size from the container header, for the formats where that is a fixed offset. */
+export function sniffDimensions(
+  bytes: Uint8Array,
+  mime: MimeType
+): { width: number; height: number } | undefined {
+  try {
+    switch (mime) {
+      case 'image/png':
+        return { width: readU32BE(bytes, 16), height: readU32BE(bytes, 20) };
+      case 'image/gif':
+        return { width: readU16LE(bytes, 6), height: readU16LE(bytes, 8) };
+      case 'image/bmp':
+        return { width: readU32LE(bytes, 18), height: Math.abs(readU32LE(bytes, 22) | 0) };
+      case 'image/webp': {
+        const chunk = String.fromCharCode(...bytes.subarray(12, 16));
+        if (chunk === 'VP8X') {
+          const w = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16));
+          const h = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16));
+          return { width: w, height: h };
+        }
+        if (chunk === 'VP8 ')
+          return { width: readU16LE(bytes, 26) & 0x3fff, height: readU16LE(bytes, 28) & 0x3fff };
+        if (chunk === 'VP8L') {
+          const b = readU32LE(bytes, 21);
+          return { width: 1 + (b & 0x3fff), height: 1 + ((b >>> 14) & 0x3fff) };
+        }
+        return undefined;
+      }
+      case 'image/jpeg': {
+        let at = 2;
+        while (at + 9 < bytes.length && bytes[at] === 0xff) {
+          const marker = bytes[at + 1]!;
+          const length = readU16BE(bytes, at + 2);
+          if (
+            marker >= 0xc0 &&
+            marker <= 0xcf &&
+            marker !== 0xc4 &&
+            marker !== 0xc8 &&
+            marker !== 0xcc
+          ) {
+            return { width: readU16BE(bytes, at + 7), height: readU16BE(bytes, at + 5) };
+          }
+          if (marker === 0xda) break;
+          at += 2 + length;
+        }
+        return undefined;
+      }
+      default:
+        return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+}
+
 export function probeImageBytes(bytes: Uint8Array, mime: MimeType): ImageFacts {
   const metadata = readImageMetadata(bytes, mime);
-  return {
+  const parsed = metadata.exif ? parseExif(metadata.exif) : null;
+  const facts: ImageFacts = {
     kind: 'image',
     alpha: sniffAlpha(bytes, mime),
     animated: metadata.animated,
@@ -101,7 +163,45 @@ export function probeImageBytes(bytes: Uint8Array, mime: MimeType): ImageFacts {
     thumbnail: metadata.exif !== null && exifHasThumbnail(metadata.exif),
     orientation: metadata.orientation,
   };
+  const dimensions = sniffDimensions(bytes, mime);
+  if (dimensions && dimensions.width > 0 && dimensions.height > 0) facts.dimensions = dimensions;
+  if (parsed) {
+    facts.exifSummary = summarizeExif(parsed);
+    facts.gpsPosition = exifGpsPosition(parsed);
+  }
+  if (metadata.icc) {
+    const info = describeIcc(metadata.icc);
+    facts.iccInfo = {
+      description: info.description,
+      colorSpace: info.colorSpace,
+      bytes: info.bytes,
+    };
+  }
+  return facts;
 }
+
+const ARTWORK_PREVIEW_LIMIT = 3 * 1024 * 1024;
+
+function toDataUrl(bytes: Uint8Array, mimeType: string): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return `data:${mimeType};base64,${btoa(binary)}`;
+}
+
+const TAG_LABELS: Array<[key: string, label: string]> = [
+  ['title', 'Title'],
+  ['artist', 'Artist'],
+  ['album', 'Album'],
+  ['albumArtist', 'Album artist'],
+  ['genre', 'Genre'],
+  ['date', 'Date'],
+  ['trackNumber', 'Track'],
+  ['discNumber', 'Disc'],
+  ['comment', 'Comment'],
+  ['description', 'Description'],
+];
 
 async function probeMedia(blob: Blob): Promise<MediaFacts> {
   const { inspectMedia, openInput } = await import('../handlers/video/shared/inspect');
@@ -116,6 +216,26 @@ async function probeMedia(blob: Blob): Promise<MediaFacts> {
       ([key, value]) => key !== 'images' && key !== 'raw' && value !== undefined && value !== null
     )
     .map(([key]) => key);
+  const tagValues = TAG_LABELS.flatMap(([key, label]) => {
+    const value = (tags as Record<string, unknown>)[key];
+    if (value === undefined || value === null || value === '') return [];
+    const text =
+      value instanceof Date
+        ? value.toISOString().slice(0, 10)
+        : key === 'trackNumber' && tags.tracksTotal
+          ? `${String(value)} of ${tags.tracksTotal}`
+          : String(value);
+    return [{ label, value: text }];
+  });
+  const cover = tags.images?.[0];
+  const artworkPreview =
+    cover && cover.data.byteLength <= ARTWORK_PREVIEW_LIMIT
+      ? {
+          dataUrl: toDataUrl(cover.data, cover.mimeType ?? 'image/jpeg'),
+          mimeType: cover.mimeType ?? 'image/jpeg',
+          bytes: cover.data.byteLength,
+        }
+      : null;
   return {
     kind: 'media',
     duration: info.duration,
@@ -135,6 +255,8 @@ async function probeMedia(blob: Blob): Promise<MediaFacts> {
     otherTracks: tracks.filter((track) => !track.isVideoTrack() && !track.isAudioTrack()).length,
     tags: tagKeys,
     artwork: tags.images?.length ?? 0,
+    tagValues,
+    artworkPreview,
   };
 }
 

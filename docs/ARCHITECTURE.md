@@ -193,7 +193,8 @@ outputs only ffmpeg writes here (OGG Vorbis, AVI).
 After detection, `run.ts` asks a pool worker to probe the file (D37): images give alpha
 presence, animation, EXIF, GPS, ICC, thumbnail and orientation from their headers; audio and video
 give tracks, rotation, tags and artwork through mediabunny without decoding. The result lands on
-the job as `facts`. `describeProperties(facts, { target, options, stripAll, engine })` is pure
+the job as `facts`, including the read-only extras the eye button unfolds (EXIF fields, GPS,
+ICC name, tag values, the cover image as a data URL). `describeProperties(facts, { target, options, stripAll, engine })` is pure
 and unit-tested; the `PropertiesPanel` component renders its rows inside the options drawer and
 writes the switches back through `toggleToOptions`. The About page's `FormatExplorer` is built
 from the same planner calls the converter uses.

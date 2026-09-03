@@ -1,5 +1,6 @@
 import type { Capability } from '../capabilities';
 import type { SerializedError } from '../errors';
+import type { Measurements } from '../estimates';
 import type { FileFacts } from '../facts';
 import type {
   ConversionPair,
@@ -36,4 +37,6 @@ export interface ConvertWorkerApi {
   probeCapabilities(): Promise<Capability[]>;
   /** Cheap inspection of a file's contents for the properties panel (headers only). */
   probeFacts(input: ConvertInput): Promise<FileFacts>;
+  /** Short encode measurements for the capabilities page (synthetic data, no network). */
+  benchmark(): Promise<Measurements>;
 }

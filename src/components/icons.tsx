@@ -1,7 +1,66 @@
 import type { PropertyIcon } from '../core/facts';
 
-/** Stroke icons for the properties panel and the explorer. 24-unit grid, currentColor. */
-const PATHS: Record<PropertyIcon, React.ReactNode> = {
+export type GlyphName =
+  | PropertyIcon
+  | 'shield'
+  | 'offline'
+  | 'code'
+  | 'fingerprint'
+  | 'route'
+  | 'cpu'
+  | 'download'
+  | 'eye';
+
+/** Stroke icons for the properties panel, the explorer and the About page. 24-unit grid. */
+const PATHS: Record<GlyphName, React.ReactNode> = {
+  eye: (
+    <>
+      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  offline: (
+    <>
+      <path d="M5 10a10 10 0 0 1 14 0M8.5 13.5a5 5 0 0 1 7 0" />
+      <circle cx="12" cy="17.5" r="1" />
+      <path d="m4 4 16 16" />
+    </>
+  ),
+  code: (
+    <>
+      <path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14" />
+    </>
+  ),
+  fingerprint: (
+    <>
+      <path d="M6 12a6 6 0 0 1 12 0v2M9 12a3 3 0 0 1 6 0v6M12 12v8M3.5 9A9 9 0 0 1 12 4a9 9 0 0 1 8.5 5" />
+    </>
+  ),
+  route: (
+    <>
+      <circle cx="6" cy="18" r="2.5" />
+      <circle cx="18" cy="6" r="2.5" />
+      <path d="M8 17h4a4 4 0 0 0 4-4V9" />
+    </>
+  ),
+  cpu: (
+    <>
+      <rect x="6" y="6" width="12" height="12" rx="2" />
+      <rect x="10" y="10" width="4" height="4" />
+      <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v11m0 0-4-4m4 4 4-4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+    </>
+  ),
   alpha: (
     <>
       <rect x="4" y="4" width="16" height="16" rx="2" />
@@ -84,7 +143,7 @@ export function PropertyGlyph({
   icon,
   className = 'size-5',
 }: {
-  icon: PropertyIcon;
+  icon: GlyphName;
   className?: string;
 }) {
   return (
