@@ -1,8 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
 import { downloadBlob, zipResults } from '../core/download';
-import { runAll } from '../core/run';
+import { formatForMime } from '../core/formats';
+import { createSequence, runAll } from '../core/run';
 import { useJobs } from '../store/jobs';
+import { PropertyGlyph } from './icons';
 import { JobCard } from './JobCard';
 import { PrivacySwitch } from './PrivacySwitch';
 
@@ -11,9 +13,20 @@ export function JobList() {
   const notices = useJobs((state) => state.notices);
   const clear = useJobs((state) => state.clear);
   const dismissNotice = useJobs((state) => state.dismissNotice);
+  const experimental = useJobs((state) => state.settings.experimental);
   const [zipping, setZipping] = useState(false);
 
   if (jobs.length === 0 && notices.length === 0) return null;
+  // Idle single images that could be folded into one sequence (images → video, experimental).
+  const sequenceable = jobs.filter(
+    (job) =>
+      !job.parts &&
+      job.detection?.mime &&
+      formatForMime(job.detection.mime)?.category === 'image' &&
+      job.status !== 'running' &&
+      job.status !== 'queued' &&
+      job.status !== 'detecting'
+  );
   const readyCount = jobs.filter((job) => job.status === 'ready').length;
   const busyCount = jobs.filter(
     (job) => job.status === 'running' || job.status === 'queued'
@@ -76,6 +89,23 @@ export function JobList() {
           </div>
           <div className="flex flex-wrap gap-2">
             <AnimatePresence initial={false}>
+              {experimental && sequenceable.length >= 2 && (
+                <motion.button
+                  key="make-sequence"
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  transition={{ duration: 0.15 }}
+                  type="button"
+                  data-testid="make-sequence"
+                  onClick={() => void createSequence(sequenceable.map((job) => job.id))}
+                  className="btn-outline"
+                  title="Fold these images into one job that becomes a timelapse, a slideshow or an animated GIF"
+                >
+                  <PropertyGlyph icon="flask" className="size-4 text-violet-300" />
+                  Combine {sequenceable.length} images into a video
+                </motion.button>
+              )}
               {done.length >= 2 && (
                 <motion.button
                   key="download-all"

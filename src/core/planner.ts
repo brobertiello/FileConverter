@@ -15,6 +15,10 @@ import {
 export interface PlannerOptions {
   /** Override the legal gates (tests, or a future "advanced" toggle). */
   gates?: Readonly<Record<LegalGate, boolean>>;
+  /** Offer handlers marked `experimental` too. Off by default. */
+  experimental?: boolean;
+  /** What is being converted: one file (default) or an ordered image sequence. */
+  kind?: 'file' | 'sequence';
 }
 
 const COST_RANK: Readonly<Record<HandlerCost, number>> = { trivial: 0, light: 1, heavy: 2 };
@@ -39,21 +43,46 @@ function byPreference(order: readonly HandlerStrategy[]) {
 }
 
 /**
+ * Whether a handler is on the table at all: its legal gate is open, it is not experimental (or
+ * the switch is on), and it takes the kind of input being converted. Every planner entry point
+ * funnels through here so the UI, the runner and the format map can never disagree.
+ */
+export function isOffered(manifest: HandlerManifest, options: PlannerOptions = {}): boolean {
+  const gates = options.gates ?? LEGAL_GATES;
+  if (!isGateOpen(manifest.legalGate, gates)) return false;
+  if (manifest.experimental && !options.experimental) return false;
+  return (manifest.accepts ?? 'file') === (options.kind ?? 'file');
+}
+
+/**
  * Pure and synchronous: every handler that could do the pair, best first.
  * Preference is by strategy (per media category), then cheapest, then id for stability.
- * Closed legal gates are filtered here so nothing downstream has to know about them.
+ * Closed legal gates and switched-off experiments are filtered here so nothing downstream has
+ * to know about them.
  */
 export function planCandidates(
   registry: HandlerRegistry,
   pair: ConversionPair,
   options: PlannerOptions = {}
 ): HandlerManifest[] {
-  const gates = options.gates ?? LEGAL_GATES;
   const order = strategyOrderFor(formatForMime(pair.input)?.category);
   return registry
     .forPair(pair)
-    .filter((m) => isGateOpen(m.legalGate, gates))
+    .filter((m) => isOffered(m, options))
     .sort(byPreference(order));
+}
+
+/**
+ * True when the pair is reachable only through experimental handlers, so the UI can label the
+ * target as such. False when nothing offers it at all.
+ */
+export function isExperimentalPair(
+  registry: HandlerRegistry,
+  pair: ConversionPair,
+  options: PlannerOptions = {}
+): boolean {
+  const candidates = planCandidates(registry, pair, { ...options, experimental: true });
+  return candidates.length > 0 && candidates.every((m) => m.experimental === true);
 }
 
 /**
@@ -102,7 +131,14 @@ const PREFERRED_TARGETS: Readonly<Record<string, readonly MimeType[]>> = {
 };
 
 /** The target to pre-select for an input: a per-format preference, else the first valid one. */
-export function preferredTarget(input: MimeType, targets: readonly MimeType[]): MimeType | null {
+export function preferredTarget(
+  input: MimeType,
+  targets: readonly MimeType[],
+  kind: 'file' | 'sequence' = 'file'
+): MimeType | null {
+  // A sequence of images becomes a video; MP4 is what most people can play.
+  if (kind === 'sequence')
+    return targets.includes('video/mp4') ? 'video/mp4' : (targets[0] ?? null);
   for (const candidate of PREFERRED_TARGETS[input] ?? []) {
     if (targets.includes(candidate)) return candidate;
   }
@@ -114,29 +150,33 @@ export function preferredTarget(input: MimeType, targets: readonly MimeType[]): 
   return targets[0] ?? null;
 }
 
-function targetRank(mime: MimeType): [number, string] {
+function targetRank(mime: MimeType, inputCategory: MediaCategory | undefined): [number, string] {
   const info = formatForMime(mime);
-  return [info?.royaltyFree ? 0 : 1, info?.label ?? mime];
+  // Targets in the input's own category first, then royalty-free ones, then alphabetical.
+  const sameCategory = info?.category === inputCategory ? 0 : 1;
+  return [sameCategory * 2 + (info?.royaltyFree ? 0 : 1), info?.label ?? mime];
 }
 
 /**
- * Every output reachable from an input across open-gated handlers. Royalty-free targets come
- * first (handoff §8 asks the UI to nudge toward them), then alphabetical by label.
+ * Every output reachable from an input across offered handlers. Same-category targets come
+ * first, royalty-free ones before the rest (handoff §8 asks the UI to nudge toward them), then
+ * alphabetical by label. Cross-category targets (a GIF that becomes a video, audio that becomes
+ * a waveform picture) sit after them.
  */
 export function validTargets(
   registry: HandlerRegistry,
   input: MimeType,
   options: PlannerOptions = {}
 ): MimeType[] {
-  const gates = options.gates ?? LEGAL_GATES;
   const targets = new Set<MimeType>();
   for (const manifest of registry.all()) {
-    if (!manifest.inputs.includes(input) || !isGateOpen(manifest.legalGate, gates)) continue;
+    if (!manifest.inputs.includes(input) || !isOffered(manifest, options)) continue;
     for (const output of manifest.outputs) targets.add(output);
   }
+  const category = formatForMime(input)?.category;
   return [...targets].sort((a, b) => {
-    const [ra, la] = targetRank(a);
-    const [rb, lb] = targetRank(b);
+    const [ra, la] = targetRank(a, category);
+    const [rb, lb] = targetRank(b, category);
     return ra - rb || la.localeCompare(lb);
   });
 }

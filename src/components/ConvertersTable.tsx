@@ -48,13 +48,13 @@ export function ConvertersTable() {
               {column.title}
               <span className="font-normal text-slate-600">{handlers.length}</span>
             </p>
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-1.5">
               {handlers.map((m) => {
                 const engine = ENGINE[m.strategy];
                 return (
                   <li
                     key={m.id}
-                    className="card flex flex-col gap-1 px-3 py-2"
+                    className="card flex flex-col gap-0.5 px-3 py-1.5"
                     data-id={m.id}
                     title={`${m.id} · ${engine.long} · ${m.runsOn === 'main' ? 'runs on the main thread' : 'runs in a worker'}`}
                   >
@@ -76,12 +76,23 @@ export function ConvertersTable() {
                           main thread
                         </span>
                       )}
+                      {m.experimental && (
+                        <span className="shrink-0 text-[0.6rem] tracking-wide text-violet-300 uppercase">
+                          experimental
+                        </span>
+                      )}
                     </div>
-                    <p className="text-[0.7rem] leading-snug text-slate-400">
+                    <p
+                      className="truncate text-[0.7rem] leading-tight text-slate-400"
+                      title={names(m.inputs)}
+                    >
                       <span className="mr-1 text-slate-600">in</span>
                       {names(m.inputs)}
                     </p>
-                    <p className="text-[0.7rem] leading-snug text-slate-400">
+                    <p
+                      className="truncate text-[0.7rem] leading-tight text-slate-400"
+                      title={names(m.outputs)}
+                    >
                       <span className="mr-1 text-slate-600">out</span>
                       {names(m.outputs)}
                     </p>

@@ -122,7 +122,7 @@ export function targetFrameSize(
   return { width, height };
 }
 
-function chooseVideoCodec(
+export function chooseVideoCodec(
   output: MimeType,
   requested: VideoCodec | undefined,
   support: ContainerSupport,

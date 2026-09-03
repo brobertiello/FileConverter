@@ -1,3 +1,4 @@
+import { formatClock } from '../core/time';
 import type { ConvertOptions, LegalGate, VideoCodecChoice } from '../core/types';
 import type { Job } from '../store/jobs';
 
@@ -167,6 +168,47 @@ export function summarizeOptions(job: Job): string {
       parts.push(`Quality ${Math.round(options.quality * 100)}`);
   }
   if (target === 'image/gif' && options.gifFps) parts.push(`${options.gifFps} fps`);
+  if (options.repeat !== undefined && options.repeat > 1) parts.push(`Plays ×${options.repeat}`);
+  if (options.minSeconds) parts.push(`At least ${options.minSeconds} s`);
+  const input = job.detection?.mime ?? null;
+  if (video && input?.startsWith('audio/')) {
+    if (options.stillSource === 'color') parts.push('Colour');
+    else if (options.stillSource === 'image' || job.attachment) parts.push('Own picture');
+    if (options.stillFit === 'cover') parts.push('Fill');
+    else if (options.stillFit === 'blur') parts.push('Blur fill');
+    if (options.framePreset && options.framePreset !== 'source') parts.push(options.framePreset);
+    if (options.titleOverlay) parts.push('Title');
+  }
+  const frameGrab =
+    target !== null &&
+    target.startsWith('image/') &&
+    target !== 'image/gif' &&
+    input !== null &&
+    VIDEO_INPUTS.has(input);
+  if (frameGrab) {
+    if (options.frameMode === 'sheet') parts.push(`Sheet of ${options.sheet?.count ?? 12}`);
+    else if (options.frameTime !== undefined)
+      parts.push(`Frame at ${formatClock(options.frameTime)}`);
+  }
+  if (job.parts) {
+    const seq = options.sequence ?? {};
+    parts.push(
+      seq.mode === 'slideshow'
+        ? `Slideshow ${seq.secondsPerImage ?? 3} s each${seq.crossfade ? ', dissolve' : ''}`
+        : `Timelapse ${seq.fps ?? 12} fps`
+    );
+    if (seq.order === 'captured') parts.push('By capture time');
+    else if (seq.order === 'added') parts.push('As added');
+    if (seq.fit === 'cover') parts.push('Fill');
+    if (options.framePreset && options.framePreset !== 'source') parts.push(options.framePreset);
+  }
+  if (input?.startsWith('audio/') && target !== null && target.startsWith('image/')) {
+    parts.push(
+      `${options.audioImage === 'spectrogram' ? 'Spectrogram' : 'Waveform'} ${options.imageSize?.width ?? 1600}×${options.imageSize?.height ?? 400}`
+    );
+    if (options.waveform?.style && options.audioImage !== 'spectrogram')
+      parts.push(options.waveform.style);
+  }
   if (options.effort && options.effort !== 'balanced')
     parts.push(options.effort === 'fast' ? 'Fast' : 'Thorough');
   const mode = resizeMode(options);

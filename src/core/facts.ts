@@ -1,4 +1,6 @@
+import { playCount } from '../handlers/image/shared/gif-walk';
 import { labelForMime } from './formats';
+import { formatClock } from './time';
 import type { ConvertOptions, MimeType } from './types';
 
 /**
@@ -24,6 +26,10 @@ export interface ImageFacts {
   thumbnail: boolean;
   /** EXIF orientation 1–8; 1 means upright or no tag. */
   orientation: number;
+  /** Animated images: frame count, seconds per play, and the loop count (0 = forever, null = once). */
+  frames?: number;
+  animationSeconds?: number;
+  loops?: number | null;
   /** Extras for the "eye": what the metadata actually says. */
   dimensions?: { width: number; height: number };
   exifSummary?: SummaryItem[];
@@ -101,7 +107,13 @@ export interface DescribeContext {
   stripAll: boolean;
   /** Strategy of the handler the planner would try first, when known. */
   engine?: Engine | undefined;
+  /** Whether the job carries a companion picture (audio → video). */
+  hasAttachment?: boolean | undefined;
+  /** For an image sequence: how many images it holds. */
+  parts?: number | undefined;
 }
+
+export const SEQUENCE_ROW_DEFAULTS = { fps: 12, secondsPerImage: 3 };
 
 /** How each image target stores transparency. Mirrors the alpha policy in the image pipeline. */
 export const IMAGE_ALPHA: Readonly<Record<string, 'full' | 'binary' | 'none'>> = {
@@ -318,8 +330,8 @@ function imageRows(facts: ImageFacts, ctx: DescribeContext): PropertyRow[] {
       id: 'animation',
       label: 'Animation',
       icon: 'animation',
-      before: present('animated'),
-      after: after('changed', 'only the first frame is converted'),
+      before: present(describeAnimation(facts)),
+      after: after('changed', 'only the first frame is converted; pick a video target to keep it'),
     });
   }
 
@@ -429,8 +441,39 @@ function mediaRows(facts: MediaFacts, ctx: DescribeContext): PropertyRow[] {
   const toGif = target === 'image/gif';
   const toAudio = target.startsWith('audio/');
   const toVideo = target.startsWith('video/');
+  const toImage = target.startsWith('image/') && !toGif;
   const hasTags = facts.tags.length > 0;
   const hasArt = facts.artwork > 0;
+
+  if (!facts.video && toVideo) {
+    // Audio becoming a video: what fills the picture.
+    const source =
+      options.stillSource ?? (ctx.hasAttachment ? 'image' : hasArt ? 'artwork' : 'color');
+    const fit =
+      options.stillFit === 'cover'
+        ? 'filling the frame'
+        : options.stillFit === 'blur'
+          ? 'over a blurred copy of itself'
+          : 'fitted inside the frame';
+    rows.push({
+      id: 'picture',
+      label: 'Picture',
+      icon: 'thumbnail',
+      before: hasArt ? present('cover art in the file') : absent,
+      after: after(
+        'changed',
+        source === 'image'
+          ? ctx.hasAttachment
+            ? `your picture, ${fit}`
+            : 'no picture attached yet; a solid colour'
+          : source === 'artwork'
+            ? hasArt
+              ? `the cover art, ${fit}`
+              : 'no cover art in this file; a solid colour'
+            : `a solid colour${options.titleOverlay ? ' with the title' : ''}`
+      ),
+    });
+  }
 
   if (facts.video) {
     const size = `${codecLabel(facts.video.codec)}, ${facts.video.width}×${facts.video.height}`;
@@ -441,19 +484,26 @@ function mediaRows(facts: MediaFacts, ctx: DescribeContext): PropertyRow[] {
       before: present(size),
       after: toGif
         ? after('changed', `frames become a GIF at ${options.gifFps ?? 12} fps`)
-        : toAudio
-          ? after('removed', 'only the audio is kept')
-          : options.videoCodec ||
-              options.quality !== undefined ||
-              options.resize ||
-              options.frameRate
-            ? after('changed', 're-encoded with your settings')
-            : after(
-                'kept',
-                engine === 'ffmpeg'
-                  ? 're-encoded by the fallback converter'
-                  : `copied when ${label} can hold it, re-encoded otherwise`
-              ),
+        : toImage
+          ? after(
+              'changed',
+              options.frameMode === 'sheet'
+                ? `${options.sheet?.count ?? 12} frames tiled into a contact sheet`
+                : `one frame at ${formatClock(options.frameTime ?? 0)}`
+            )
+          : toAudio
+            ? after('removed', 'only the audio is kept')
+            : options.videoCodec ||
+                options.quality !== undefined ||
+                options.resize ||
+                options.frameRate
+              ? after('changed', 're-encoded with your settings')
+              : after(
+                  'kept',
+                  engine === 'ffmpeg'
+                    ? 're-encoded by the fallback converter'
+                    : `copied when ${label} can hold it, re-encoded otherwise`
+                ),
     });
     if (facts.video.rotation && toVideo) {
       rows.push({
@@ -476,11 +526,20 @@ function mediaRows(facts: MediaFacts, ctx: DescribeContext): PropertyRow[] {
       before: present(detail),
       after: toGif
         ? after('removed', 'GIF has no sound')
-        : options.bitrateKbps || options.sampleRate || options.channels || options.pcmFormat
-          ? after('changed', 're-encoded with your settings')
-          : facts.audio.length > 1 && (engine === 'ffmpeg' || toAudio)
-            ? after('changed', 'first track only')
-            : after('kept', `copied when ${label} can hold it, re-encoded otherwise`),
+        : toImage
+          ? facts.video
+            ? after('removed', 'a picture has no sound')
+            : after(
+                'changed',
+                options.audioImage === 'spectrogram'
+                  ? 'drawn as a spectrogram'
+                  : 'drawn as a waveform'
+              )
+          : options.bitrateKbps || options.sampleRate || options.channels || options.pcmFormat
+            ? after('changed', 're-encoded with your settings')
+            : facts.audio.length > 1 && (engine === 'ffmpeg' || toAudio)
+              ? after('changed', 'first track only')
+              : after('kept', `copied when ${label} can hold it, re-encoded otherwise`),
     });
   } else if (toAudio) {
     rows.push({
@@ -515,8 +574,8 @@ function mediaRows(facts: MediaFacts, ctx: DescribeContext): PropertyRow[] {
     before: hasTags ? present(facts.tags.slice(0, 4).join(', ')) : absent,
     after: !hasTags
       ? after('absent')
-      : toGif
-        ? after('removed', 'GIF has no tags')
+      : toGif || toImage
+        ? after('removed', `${label} has no tags`)
         : !tagTarget
           ? after('removed', `${label} has no tag block`)
           : keepTags
@@ -524,20 +583,24 @@ function mediaRows(facts: MediaFacts, ctx: DescribeContext): PropertyRow[] {
             : after('removed', stripAll ? 'privacy switch is on' : 'stripped'),
     toggle: {
       key: 'metadata',
-      on: keepTags && tagTarget && hasTags && !toGif,
-      disabled: stripAll || !tagTarget || !hasTags || toGif,
+      on: keepTags && tagTarget && hasTags && !toGif && !toImage,
+      disabled: stripAll || !tagTarget || !hasTags || toGif || toImage,
       ...(stripAll
         ? { reason: 'Strip all metadata is on' }
         : !hasTags
           ? { reason: 'No tags in this file' }
-          : toGif || !tagTarget
+          : toGif || toImage || !tagTarget
             ? { reason: `${label} has no tag block` }
             : {}),
     },
   });
 
   if (hasArt || toAudio) {
-    const artTarget = toAudio && AUDIO_TAG_TARGETS.has(target);
+    // Audio → video writes the cover into MP4 and MOV tags when tags are kept.
+    const stillVideo = toVideo && !facts.video;
+    const artTarget = toAudio
+      ? AUDIO_TAG_TARGETS.has(target)
+      : stillVideo && (target === 'video/mp4' || target === 'video/quicktime');
     const keepArt = keepTags && options.keepArtwork !== false;
     rows.push({
       id: 'artwork',
@@ -551,7 +614,13 @@ function mediaRows(facts: MediaFacts, ctx: DescribeContext): PropertyRow[] {
         : !artTarget
           ? after(
               'removed',
-              toAudio ? `${label} cannot carry artwork` : 'not carried into video containers'
+              toAudio
+                ? `${label} cannot carry artwork`
+                : toVideo
+                  ? stillVideo
+                    ? `${label} has no place for cover art; it can still be the picture`
+                    : 'not carried into video containers'
+                  : 'a picture cannot carry album art'
             )
           : engine === 'ffmpeg'
             ? after('removed', 'the fallback converter does not carry artwork')
@@ -578,6 +647,143 @@ function mediaRows(facts: MediaFacts, ctx: DescribeContext): PropertyRow[] {
   }
 
   return withMediaDetails(rows, facts);
+}
+
+/** What an animated image's timing reads like: "12 frames, 1.2 s, loops forever". */
+export function describeAnimation(facts: ImageFacts): string {
+  const parts: string[] = [];
+  if (facts.frames !== undefined)
+    parts.push(`${facts.frames} ${facts.frames === 1 ? 'frame' : 'frames'}`);
+  if (facts.animationSeconds !== undefined) parts.push(`${facts.animationSeconds.toFixed(1)} s`);
+  if (facts.loops === 0) parts.push('loops forever');
+  else if (facts.loops !== undefined && facts.loops !== null)
+    parts.push(`plays ${facts.loops + 1} times`);
+  else if (facts.frames !== undefined) parts.push('plays once');
+  return parts.join(', ') || 'animated';
+}
+
+/** An animated image becoming a video: frames stay, timing is decided, everything else goes. */
+function imageToVideoRows(facts: ImageFacts, ctx: DescribeContext): PropertyRow[] {
+  const { target, options } = ctx;
+  const label = labelForMime(target);
+  const rows: PropertyRow[] = [];
+  const onePlay = facts.animationSeconds ?? 0;
+  const plays = playCount(onePlay, options);
+  const total = onePlay * plays;
+  rows.push({
+    id: 'animation',
+    label: 'Animation',
+    icon: 'animation',
+    before: facts.animated ? present(describeAnimation(facts)) : present('a single frame'),
+    after: after(
+      'changed',
+      facts.animated
+        ? `${plays === 1 ? 'plays once' : `plays ${plays} times`}${total > 0 ? `, ${total.toFixed(1)} s of video` : ''}`
+        : 'a still video'
+    ),
+  });
+  const background = options.background ?? 'white';
+  rows.push({
+    id: 'alpha',
+    label: 'Transparency',
+    icon: 'alpha',
+    before: { state: facts.alpha },
+    after:
+      facts.alpha === 'absent'
+        ? after('absent')
+        : after('removed', `${label} has no transparency; flattened onto ${background}`),
+  });
+  rows.push({
+    id: 'exif',
+    label: 'Camera and date (EXIF)',
+    icon: 'camera',
+    before: facts.exif ? present() : absent,
+    after: facts.exif ? after('removed', `${label} cannot carry EXIF`) : after('absent'),
+    toggle: {
+      key: 'metadata',
+      on: false,
+      disabled: true,
+      reason: facts.exif ? `${label} cannot carry EXIF` : 'No EXIF in this file',
+    },
+  });
+  if (facts.gps) {
+    rows.push({
+      id: 'gps',
+      label: 'Location (GPS)',
+      icon: 'location',
+      before: present(),
+      after: after('removed', 'stripped with the EXIF'),
+    });
+  }
+  if (facts.icc) {
+    rows.push({
+      id: 'icc',
+      label: 'Colour profile (ICC)',
+      icon: 'palette',
+      before: present(),
+      after: after('changed', 'colours are converted to sRGB for video'),
+    });
+  }
+  return withImageDetails(rows, facts);
+}
+
+/** Several images becoming one video or GIF. `facts` describe the first image. */
+function sequenceRows(facts: ImageFacts, ctx: DescribeContext, count: number): PropertyRow[] {
+  const { target, options } = ctx;
+  const label = labelForMime(target);
+  const toGif = target === 'image/gif';
+  const seq = options.sequence ?? {};
+  const mode = seq.mode ?? 'timelapse';
+  const seconds =
+    mode === 'timelapse'
+      ? count / (seq.fps ?? SEQUENCE_ROW_DEFAULTS.fps)
+      : count * (seq.secondsPerImage ?? SEQUENCE_ROW_DEFAULTS.secondsPerImage);
+  const rows: PropertyRow[] = [];
+  rows.push({
+    id: 'sequence',
+    label: 'Images',
+    icon: 'animation',
+    before: present(
+      `${count} images, in ${seq.order === 'captured' ? 'capture' : seq.order === 'added' ? 'added' : 'name'} order`
+    ),
+    after: after(
+      'changed',
+      `${count} ${mode === 'timelapse' ? `frames at ${seq.fps ?? SEQUENCE_ROW_DEFAULTS.fps} fps` : `slides of ${seq.secondsPerImage ?? SEQUENCE_ROW_DEFAULTS.secondsPerImage} s`}, ${seconds.toFixed(1)} s of ${toGif ? 'GIF' : 'video'}`
+    ),
+  });
+  const background = options.background ?? '#0f172a';
+  rows.push({
+    id: 'alpha',
+    label: 'Transparency',
+    icon: 'alpha',
+    before: { state: facts.alpha },
+    after:
+      facts.alpha === 'absent'
+        ? after('absent', 'letterbox bars use the background colour')
+        : toGif
+          ? after(
+              'changed',
+              `flattened onto ${background}; GIF keeps only fully transparent pixels`
+            )
+          : after('removed', `${label} has no transparency; flattened onto ${background}`),
+  });
+  rows.push({
+    id: 'exif',
+    label: 'Camera and date (EXIF)',
+    icon: 'camera',
+    before: facts.exif ? present('read for the capture-time order') : absent,
+    after: facts.exif ? after('removed', `${label} cannot carry EXIF`) : after('absent'),
+  });
+  if (facts.icc) {
+    rows.push({
+      id: 'icc',
+      label: 'Colour profile (ICC)',
+      icon: 'palette',
+      before: present(),
+      after: after('changed', 'colours are converted to sRGB'),
+    });
+  }
+  return withImageDetails(rows, facts);
 }
 
 /**
@@ -625,7 +831,10 @@ export function describeProperties(facts: FileFacts | null, ctx: DescribeContext
     return unknownRows(ctx, imageTarget || ctx.target === 'image/gif' ? 'image' : 'media');
   }
   if (facts.kind === 'image') {
-    return ctx.target.startsWith('image/') ? imageRows(facts, ctx) : [];
+    if (ctx.parts !== undefined && ctx.parts > 1) return sequenceRows(facts, ctx, ctx.parts);
+    if (ctx.target.startsWith('image/')) return imageRows(facts, ctx);
+    if (ctx.target.startsWith('video/')) return imageToVideoRows(facts, ctx);
+    return [];
   }
   return mediaRows(facts, ctx);
 }

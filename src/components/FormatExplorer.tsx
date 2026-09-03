@@ -1,9 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { FORMATS, type FormatInfo } from '../core/formats';
-import { planCandidates, validTargets } from '../core/planner';
+import { isExperimentalPair, planCandidates, validTargets } from '../core/planner';
 import { registry } from '../core/run';
 import type { HandlerStrategy, MimeType } from '../core/types';
+import { useJobs } from '../store/jobs';
 
 const ENGINES: HandlerStrategy[] = ['remux', 'native', 'wasm', 'ffmpeg'];
 
@@ -32,8 +33,8 @@ interface Chip {
   isInput: boolean;
 }
 
-/** Every format the app reads or writes, grouped, computed once from the registry. */
-function buildChips(): Array<{
+/** Every format the app reads or writes, grouped, computed from the registry per switch state. */
+function buildChips(experimental: boolean): Array<{
   category: 'image' | 'audio' | 'video';
   title: string;
   chips: Chip[];
@@ -41,7 +42,7 @@ function buildChips(): Array<{
   const outputs = new Set<MimeType>();
   const inputs = new Map<MimeType, MimeType[]>();
   for (const format of Object.values(FORMATS)) {
-    const targets = validTargets(registry, format.mime);
+    const targets = validTargets(registry, format.mime, { experimental });
     if (targets.length > 0) inputs.set(format.mime, targets);
     for (const target of targets) outputs.add(target);
   }
@@ -78,17 +79,23 @@ const CHIP_CLASS: Record<ChipState, string> = {
  * planner the app uses, so it cannot drift from what the converter actually offers.
  */
 export function FormatExplorer() {
-  const groups = useMemo(() => buildChips(), []);
+  const experimental = useJobs((state) => state.settings.experimental);
+  const groups = useMemo(() => buildChips(experimental), [experimental]);
   const [source, setSource] = useState<MimeType | null>(null);
 
   const reach = useMemo(() => {
     if (!source) return null;
-    const map = new Map<MimeType, HandlerStrategy | undefined>();
-    for (const target of validTargets(registry, source)) {
-      map.set(target, planCandidates(registry, { input: source, output: target })[0]?.strategy);
+    const options = { experimental };
+    const map = new Map<MimeType, { engine: HandlerStrategy | undefined; lab: boolean }>();
+    for (const target of validTargets(registry, source, options)) {
+      const pair = { input: source, output: target };
+      map.set(target, {
+        engine: planCandidates(registry, pair, options)[0]?.strategy,
+        lab: isExperimentalPair(registry, pair),
+      });
     }
     return map;
-  }, [source]);
+  }, [source, experimental]);
 
   const stateOf = (chip: Chip): ChipState => {
     if (!source) return 'idle';
@@ -155,7 +162,9 @@ export function FormatExplorer() {
           <span className="section-label w-14 shrink-0">{group.title}</span>
           {group.chips.map((chip) => {
             const state = stateOf(chip);
-            const engine = state === 'target' ? reach?.get(chip.mime) : undefined;
+            const reached = state === 'target' ? reach?.get(chip.mime) : undefined;
+            const engine = reached?.engine;
+            const lab = reached?.lab === true;
             const dot = engine
               ? ENGINE[engine].dot
               : state === 'source'
@@ -169,10 +178,15 @@ export function FormatExplorer() {
                 data-mime={chip.mime}
                 data-state={state}
                 data-engine={engine ?? ''}
+                data-experimental={lab ? 'true' : 'false'}
                 aria-pressed={state === 'source'}
-                title={engine ? `${chip.label}: ${ENGINE[engine].long}` : undefined}
+                title={
+                  engine
+                    ? `${chip.label}: ${ENGINE[engine].long}${lab ? ' (experimental)' : ''}`
+                    : undefined
+                }
                 onClick={() => setSource(chip.mime === source ? null : chip.mime)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs transition-[color,background-color,border-color,opacity,box-shadow] duration-300 ease-out focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none ${CHIP_CLASS[state]}`}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs transition-[color,background-color,border-color,opacity,box-shadow] duration-300 ease-out focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none ${CHIP_CLASS[state]} ${lab ? 'border-dashed border-violet-400/60 text-violet-100' : ''}`}
               >
                 <span
                   aria-hidden="true"
@@ -196,6 +210,15 @@ export function FormatExplorer() {
           </span>
         ))}
         <span>· dot = first choice; the next engine is tried if it declines</span>
+        {experimental && (
+          <span className="inline-flex items-center gap-1">
+            <span
+              aria-hidden="true"
+              className="inline-block size-3 rounded-full border border-dashed border-violet-400/60"
+            />
+            experimental
+          </span>
+        )}
       </p>
     </section>
   );

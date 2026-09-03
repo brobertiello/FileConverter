@@ -17,6 +17,12 @@ export interface JobResult {
   duration?: number;
 }
 
+/** A file with the type its bytes were found to be. */
+export interface JobPart {
+  file: File;
+  mime: MimeType;
+}
+
 export interface Job {
   id: string;
   file: File;
@@ -33,11 +39,17 @@ export interface Job {
   handlerId: string | null;
   /** What the file contains, probed in a worker after detection; null until known. */
   facts: FileFacts | null;
+  /** A companion file some conversions draw on (the background picture for audio → video). */
+  attachment: JobPart | null;
+  /** Set for an image sequence: every image in order; `file` is then the first of them. */
+  parts: JobPart[] | null;
 }
 
 export interface Settings {
   /** Privacy master switch: forces every job to strip all metadata, whatever its own options say. */
   stripAllMetadata: boolean;
+  /** Offers the experimental conversions (contact sheets, waveforms, image sequences). */
+  experimental: boolean;
 }
 
 export interface Notice {
@@ -50,8 +62,11 @@ interface JobsState {
   settings: Settings;
   notices: Notice[];
   addFiles(files: File[]): string[];
+  /** One job for an ordered image sequence. Returns its id. */
+  addSequence(parts: JobPart[]): string;
   updateJob(id: string, patch: Partial<Job>): void;
   removeJob(id: string): void;
+  removeJobs(ids: readonly string[]): void;
   clear(): void;
   /** Copies one job's options onto every other job (the "apply to all" button). */
   applyOptionsToAll(fromId: string): void;
@@ -64,32 +79,66 @@ let counter = 0;
 const nextId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}-${(counter++).toString(36)}`;
 
+const EXPERIMENTAL_KEY = 'convert.experimental';
+
+/** The one setting that survives a reload; it only says which conversions to offer. */
+function readExperimental(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(EXPERIMENTAL_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeExperimental(on: boolean): void {
+  try {
+    if (on) globalThis.localStorage?.setItem(EXPERIMENTAL_KEY, '1');
+    else globalThis.localStorage?.removeItem(EXPERIMENTAL_KEY);
+  } catch {
+    // private mode or storage blocked: the switch still works for this page load
+  }
+}
+
+function newJob(file: File, parts: JobPart[] | null): Job {
+  return {
+    id: nextId('job'),
+    file,
+    detection: null,
+    targets: [],
+    target: null,
+    options: {},
+    status: 'detecting',
+    progress: null,
+    result: null,
+    error: null,
+    handlerId: null,
+    facts: null,
+    attachment: null,
+    parts,
+  };
+}
+
 /**
  * The job queue (handoff §4 "State") plus two small extras: global settings and one-line
  * notices. Orchestration (detect, plan, run in a worker) lives in `core/run.ts`, not here.
  */
 export const useJobs = create<JobsState>((set) => ({
   jobs: [],
-  settings: { stripAllMetadata: false },
+  settings: { stripAllMetadata: false, experimental: readExperimental() },
   notices: [],
 
   addFiles: (files) => {
-    const created: Job[] = files.map((file) => ({
-      id: nextId('job'),
-      file,
-      detection: null,
-      targets: [],
-      target: null,
-      options: {},
-      status: 'detecting',
-      progress: null,
-      result: null,
-      error: null,
-      handlerId: null,
-      facts: null,
-    }));
+    const created = files.map((file) => newJob(file, null));
     set((state) => ({ jobs: [...state.jobs, ...created] }));
     return created.map((job) => job.id);
+  },
+
+  addSequence: (parts) => {
+    const first = parts[0];
+    if (!first) throw new Error('A sequence needs at least one image.');
+    const job = newJob(first.file, parts);
+    set((state) => ({ jobs: [...state.jobs, job] }));
+    return job.id;
   },
 
   updateJob: (id, patch) =>
@@ -98,6 +147,11 @@ export const useJobs = create<JobsState>((set) => ({
     })),
 
   removeJob: (id) => set((state) => ({ jobs: state.jobs.filter((job) => job.id !== id) })),
+
+  removeJobs: (ids) => {
+    const gone = new Set(ids);
+    set((state) => ({ jobs: state.jobs.filter((job) => !gone.has(job.id)) }));
+  },
 
   clear: () => set({ jobs: [], notices: [] }),
 
@@ -114,7 +168,10 @@ export const useJobs = create<JobsState>((set) => ({
       };
     }),
 
-  setSettings: (patch) => set((state) => ({ settings: { ...state.settings, ...patch } })),
+  setSettings: (patch) => {
+    if (patch.experimental !== undefined) writeExperimental(patch.experimental);
+    set((state) => ({ settings: { ...state.settings, ...patch } }));
+  },
 
   addNotice: (text) =>
     set((state) => ({ notices: [...state.notices, { id: nextId('notice'), text }] })),

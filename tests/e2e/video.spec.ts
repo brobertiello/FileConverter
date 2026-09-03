@@ -1,9 +1,12 @@
+import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readImageMetadata } from '../../src/handlers/image/shared/metadata';
 
 const fixture = (name: string) =>
-  fileURLToPath(new URL(`../../fixtures/video/${name}`, import.meta.url));
+  isAbsolute(name) ? name : fileURLToPath(new URL(`../../fixtures/video/${name}`, import.meta.url));
+const imageFixture = (name: string) =>
+  fileURLToPath(new URL(`../../fixtures/images/${name}`, import.meta.url));
 
 interface MediaFacts {
   width: number;
@@ -185,5 +188,56 @@ test.describe('video conversions', () => {
     const bytes = await out.bytes();
     expect(String.fromCharCode(...bytes.subarray(0, 6))).toBe('GIF89a');
     expect(readImageMetadata(bytes, 'image/gif').animated).toBe(true);
+  });
+
+  test('GIF → WebM keeps the frame timing and repeats the animation', async ({ page }) => {
+    const out = await convert(page, imageFixture('animated.gif'), 'video/webm', async (card) => {
+      await card.getByTestId('repeat-select').selectOption('x3');
+      await expect(card.getByTestId('prop-animation')).toHaveAttribute('data-after', 'changed');
+      await expect(card.getByTestId('prop-animation')).toContainText('plays 3 times');
+    });
+    expect(out.handler).toBe('animated-video');
+    expect(out.dimensions).toBe('64×48');
+    expect(out.warnings.join(' ')).toContain('played 3 times');
+    const facts = await out.media();
+    expect(facts).not.toBeNull();
+    expect([facts!.width, facts!.height]).toEqual([64, 48]);
+    // Two frames of 100 ms, three times over.
+    expect(facts!.duration).toBeGreaterThan(0.5);
+    expect(facts!.duration).toBeLessThan(0.75);
+  });
+
+  test('video → PNG grabs one frame; a contact sheet needs the experimental switch', async ({
+    page,
+  }) => {
+    const out = await convert(page, 'clip-vp9.webm', 'image/png', async (card) => {
+      await expect(card.getByTestId('frame-mode')).toHaveCount(0);
+      await card.getByTestId('frame-time').fill('1');
+      await expect(card.getByTestId('prop-video')).toContainText('one frame at 0:01');
+    });
+    expect(out.handler).toBe('video-frames');
+    expect(out.dimensions).toBe('320×240');
+    expect(out.warnings.join(' ')).toContain('Frame at 0:01');
+    const bytes = await out.bytes();
+    expect(String.fromCharCode(...bytes.subarray(1, 4))).toBe('PNG');
+
+    await page.getByTestId('experimental-switch').check();
+    const sheet = await convert(
+      page,
+      'clip-vp9.webm',
+      'image/jpeg',
+      async (card) => {
+        await card.getByTestId('frame-mode').selectOption('sheet');
+        await card.getByTestId('sheet-count').fill('6');
+        await card.getByTestId('sheet-columns').fill('3');
+        await card.getByTestId('sheet-thumb').fill('160');
+      },
+      1
+    );
+    expect(sheet.handler).toBe('video-frames');
+    // 3 columns of 160 px with 8 px gaps and 16 px padding; 2 rows of 120 px plus 18 px labels,
+    // a 30 px header.
+    expect(sheet.dimensions).toBe('528×346');
+    expect(sheet.warnings.join(' ')).toContain('6 frames tiled 3×2');
   });
 });

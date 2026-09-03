@@ -140,7 +140,17 @@ const FORMAT_NOTES: Array<{ icon: GlyphName; text: ReactNode }> = [
     icon: 'animation',
     text: (
       <>
-        Animated GIF and WebP: <Key>first frame only</Key>. No raster to SVG, no documents.
+        <Key>GIF becomes video</Key> with its own timing; audio gets a <Key>still picture</Key>;
+        video gives up <Key>one frame</Key>. Animated WebP keeps its first frame.
+      </>
+    ),
+  },
+  {
+    icon: 'flask',
+    text: (
+      <>
+        <Key>Experimental</Key> (switch on the page): contact sheets, waveform and spectrogram
+        pictures, images to video.
       </>
     ),
   },

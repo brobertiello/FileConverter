@@ -14,7 +14,11 @@ export type GlyphName =
   | 'gpu'
   | 'storage'
   | 'network'
-  | 'bolt';
+  | 'bolt'
+  | 'flask'
+  | 'frames'
+  | 'waveform'
+  | 'image';
 
 /** Stroke icons for the properties panel, the explorer and the About page. 24-unit grid. */
 const PATHS: Record<GlyphName, React.ReactNode> = {
@@ -47,6 +51,30 @@ const PATHS: Record<GlyphName, React.ReactNode> = {
   bolt: (
     <>
       <path d="M13 3 5 13h6l-1 8 8-10h-6l1-8Z" />
+    </>
+  ),
+  flask: (
+    <>
+      <path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3" />
+      <path d="M7.5 15h9" />
+    </>
+  ),
+  frames: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 9h18M3 15h18M9 5v14M15 5v14" />
+    </>
+  ),
+  waveform: (
+    <>
+      <path d="M3 12h2l2-6 3 12 3-9 2 6 2-3h4" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="10" r="1.5" />
+      <path d="m21 16-5-5-8 8" />
     </>
   ),
   eye: (

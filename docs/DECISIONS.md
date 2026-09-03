@@ -368,3 +368,47 @@ its inputs and outputs as format names rather than MIME strings. A stack of ten 
 the modal, so the cards sit in three columns by media type (Images, Audio, Video); only the
 three main-thread handlers carry a tag, since a worker is the default. On a 768 px-tall
 viewport the whole tab fits without scrolling.
+
+## D46 — Conversions that are not a format swap
+
+Five conversions arrived together (2026-09-03): animated GIF → video, audio → video with a
+still picture, video → one frame or a contact sheet, audio → waveform or spectrogram picture,
+and an image sequence → timelapse, slideshow or animated GIF. `docs/ROADMAP.md` keeps the
+longer list they were chosen from.
+
+Decisions they forced:
+
+- **Variants are options, not targets.** "Video → PNG" could mean a poster frame or a contact
+  sheet; "audio → PNG" a waveform or a spectrogram. Targets stay plain MIME types and the drawer
+  carries a mode (`frameMode`, `audioImage`), so the target picker, the format map, the planner
+  and the result naming needed no new concept.
+- **An experimental switch, not a second app.** Handlers marked `experimental` are filtered by
+  the planner unless `settings.experimental` is on (remembered in `localStorage`, the only
+  setting that survives a reload). Flipping it re-plans idle jobs. Experimental _modes_ inside a
+  normal handler (the contact sheet) are hidden by the drawer under the same switch.
+- **Attachments and sequences extend the job, not the pipeline.** A job may carry one companion
+  file (`attachment`, the background picture) and a sequence job carries `parts`; both travel to
+  the worker inside `ConvertInput`. Sequence handlers declare `accepts: 'sequence'` and are the
+  only ones offered to sequence jobs, so a single JPEG never sees "Images to video".
+- **Hand-built outputs share one composer.** `video/shared/compose.ts` chooses the codec the
+  way a transcode would, paints frames on an OffscreenCanvas and encodes through WebCodecs;
+  animated, still and sequence outputs all use it and add an audio track when they have one.
+- **Frame timing is explicit.** GIF delays are kept per frame (near-zero delays shown for 100 ms,
+  as browsers do); the still-picture video paints two frames a second and places its last frame
+  so that a full frame interval ends where the audio ends, because Matroska gives the final block
+  the track's default duration whatever the encoder said.
+- **Pure where it can be.** GIF walking, frame compositing, peaks, the FFT, the waveform and
+  spectrogram rasterisers and the SVG writer are plain TypeScript with unit tests; only the
+  decoders and encoders touch the browser.
+
+## D47 — Target lists lead with the input's own category, and the probe may re-classify
+
+With cross-category targets in the list (a GIF that can become MP4, audio that can become a
+picture), "royalty-free first, then alphabetical" scattered them among the natural ones. Targets
+now come in the input's category first, royalty-free before the rest, then the cross-category
+ones in the same order.
+
+The M4A fixture also exposed that an MP4 container with no video track is detected as MP4 video
+(the bytes cannot say otherwise), which routed it to the video remux and, failing that, ffmpeg.
+When the probe finds no video track in an MP4 or MOV it re-classifies the job as M4A: audio
+targets, plus audio → video. WebM and MKV wait for an audio MIME of their own.

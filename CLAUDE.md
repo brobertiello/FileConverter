@@ -56,6 +56,13 @@ development plan, architecture notes, decision log, and deployment guide.
 - Files are probed in a worker after detection (`src/core/probe.ts`) into `job.facts`;
   `src/core/facts.ts` (pure, unit-tested) turns facts + target + options into the property rows
   the drawer's `PropertiesPanel` renders, and its capability tables must mirror the handlers.
+- Conversions that draw rather than swap containers (GIF → video, audio → video, video → frame or
+  contact sheet, audio → waveform/spectrogram, images → video/GIF) build on
+  `src/handlers/video/shared/compose.ts` (codec choice + `CanvasSource`) and the pure helpers next
+  to them (`gif-walk`, `animation`, `peaks`, `fft`, `render`, `sequence`). Handlers marked
+  `experimental` are offered only while `settings.experimental` is on (planner `isOffered`);
+  `accepts: 'sequence'` handlers see only sequence jobs (`job.parts`); `job.attachment` carries a
+  companion picture. Ideas not built yet live in `docs/ROADMAP.md`.
 - One page: How-it-works and Capabilities are route-driven `<dialog>` modals (`src/components/Modal.tsx`,
   opened from the hero links; `/how-it-works` and `/capabilities` deep-link and closing goes to `/`).
 - The Capabilities modal reads the device (`src/core/device.ts`), explains it (`src/core/estimates.ts`,

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { HANDLER_MANIFESTS } from '../handlers';
 import { ALL_MANIFESTS } from '../handlers/main';
 import {
+  isExperimentalPair,
+  isOffered,
   planCandidates,
   preferredTarget,
   resolveCandidates,
@@ -146,6 +148,49 @@ describe('validTargets', () => {
   });
 });
 
+describe('experimental and sequence handlers', () => {
+  const registry = new HandlerRegistry([
+    fake({ id: 'plain', strategy: 'native' }),
+    fake({ id: 'lab', strategy: 'native', outputs: ['image/png'], experimental: true }),
+    fake({
+      id: 'seq',
+      strategy: 'native',
+      inputs: ['image/png'],
+      outputs: ['video/mp4'],
+      accepts: 'sequence',
+    }),
+  ]);
+  const WAV_TO_PNG = { input: 'audio/wav', output: 'image/png' } as const;
+
+  it('hides experimental handlers until the switch is on', () => {
+    expect(validTargets(registry, 'audio/wav')).toEqual(['audio/mpeg']);
+    expect(validTargets(registry, 'audio/wav', { experimental: true })).toEqual([
+      'audio/mpeg',
+      'image/png',
+    ]);
+    expect(planCandidates(registry, WAV_TO_PNG)).toEqual([]);
+    expect(planCandidates(registry, WAV_TO_PNG, { experimental: true }).map((m) => m.id)).toEqual([
+      'lab',
+    ]);
+    expect(isOffered(registry.get('lab')!)).toBe(false);
+    expect(isOffered(registry.get('lab')!, { experimental: true })).toBe(true);
+  });
+
+  it('labels a pair reachable only through experiments, whatever the switch says', () => {
+    expect(isExperimentalPair(registry, WAV_TO_PNG)).toBe(true);
+    expect(isExperimentalPair(registry, WAV_TO_MP3)).toBe(false);
+    expect(isExperimentalPair(registry, { input: 'audio/wav', output: 'image/jpeg' })).toBe(false);
+  });
+
+  it('offers sequence handlers to sequences only, and defaults them to MP4', () => {
+    expect(validTargets(registry, 'image/png')).toEqual([]);
+    expect(validTargets(registry, 'image/png', { kind: 'sequence' })).toEqual(['video/mp4']);
+    expect(planCandidates(registry, { input: 'image/png', output: 'video/mp4' })).toEqual([]);
+    expect(preferredTarget('image/png', ['video/webm', 'video/mp4'], 'sequence')).toBe('video/mp4');
+    expect(preferredTarget('image/png', ['image/gif'], 'sequence')).toBe('image/gif');
+  });
+});
+
 describe('the real handler lists', () => {
   const worker = new HandlerRegistry(HANDLER_MANIFESTS);
   const main = new HandlerRegistry(ALL_MANIFESTS);
@@ -170,23 +215,55 @@ describe('the real handler lists', () => {
     expect(
       planCandidates(worker, { input: 'video/mp4', output: 'image/gif' }).map((m) => m.id)
     ).toEqual(['video-gif']);
-    // Royalty-free targets first (alphabetical by label), then the rest; audio extraction included.
+    // Video targets first (royalty-free ones before the rest, alphabetical by label), then the
+    // cross-category ones in the same order: audio extraction and GIF included.
     expect(validTargets(main, 'video/mp4')).toEqual([
-      'audio/aiff',
       'video/x-msvideo',
+      'video/x-matroska',
+      'video/webm',
+      'video/quicktime',
+      'video/mp4',
+      'audio/aiff',
       'audio/flac',
       'image/gif',
-      'video/x-matroska',
+      'image/jpeg',
       'audio/mpeg',
       'audio/ogg',
       'audio/opus',
+      'image/png',
       'audio/wav',
-      'video/webm',
+      'image/webp',
       'audio/aac',
       'audio/mp4',
+    ]);
+    expect(
+      planCandidates(worker, { input: 'video/mp4', output: 'image/png' }).map((m) => m.id)
+    ).toEqual(['video-frames']);
+    expect(
+      planCandidates(worker, { input: 'image/gif', output: 'video/mp4' }).map((m) => m.id)
+    ).toEqual(['animated-video']);
+    expect(preferredTarget('image/gif', validTargets(main, 'image/gif'))).toBe('image/png');
+    expect(
+      planCandidates(worker, { input: 'audio/wav', output: 'video/mp4' }).map((m) => m.id)
+    ).toEqual(['audio-video']);
+    // Audio extraction from a video never goes through the still-picture handler.
+    expect(
+      planCandidates(worker, { input: 'video/webm', output: 'video/mp4' }).map((m) => m.id)
+    ).not.toContain('audio-video');
+    // Experiments stay hidden until the switch is on; sequences see only sequence handlers.
+    expect(validTargets(main, 'audio/wav')).not.toContain('image/png');
+    expect(validTargets(main, 'audio/wav', { experimental: true })).toContain('image/svg+xml');
+    expect(validTargets(main, 'image/jpeg', { kind: 'sequence' })).toEqual([]);
+    expect(validTargets(main, 'image/jpeg', { kind: 'sequence', experimental: true })).toEqual([
+      'image/gif',
+      'video/x-matroska',
+      'video/webm',
       'video/quicktime',
       'video/mp4',
     ]);
+    expect(
+      planCandidates(main, { input: 'image/jpeg', output: 'video/mp4' }, { experimental: true })
+    ).toEqual([]);
     // Legacy containers reach only the ffmpeg handler; MP4 → AVI is ffmpeg-only too.
     expect(
       planCandidates(main, { input: 'video/x-msvideo', output: 'video/mp4' }).map((m) => m.id)

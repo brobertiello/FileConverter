@@ -19,6 +19,10 @@ export const LIMITS = {
   /** Video→GIF caps. */
   gifMaxSeconds: 30,
   gifMaxWidth: 720,
+  /** Animated image → video: longest output, whatever the repeat count asks for. */
+  animatedMaxSeconds: 600,
+  /** Images → video: how many images one sequence may hold. */
+  sequenceMaxImages: 2000,
   /** Worker pool size: hardwareConcurrency - 1, clamped to [1, workerPoolMax]. */
   workerPoolMax: 4,
 } as const;

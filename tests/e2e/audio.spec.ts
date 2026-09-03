@@ -58,6 +58,7 @@ async function convert(
 async function inspect(bytes: Uint8Array) {
   const input = new Input({ source: new BufferSource(bytes), formats: ALL_FORMATS });
   const track = await input.getPrimaryAudioTrack();
+  const video = await input.getPrimaryVideoTrack();
   const tags = await input.getMetadataTags();
   return {
     format: (await input.getFormat()).name,
@@ -66,8 +67,18 @@ async function inspect(bytes: Uint8Array) {
     channels: track?.numberOfChannels ?? 0,
     duration: await input.computeDuration(),
     tags,
+    video: video
+      ? {
+          codec: await video.getCodec(),
+          width: video.displayWidth,
+          height: video.displayHeight,
+        }
+      : null,
   };
 }
+
+const imageFixture = (name: string) =>
+  fileURLToPath(new URL(`../../fixtures/images/${name}`, import.meta.url));
 
 const magic = (bytes: Uint8Array, offset: number, text: string) =>
   String.fromCharCode(...bytes.subarray(offset, offset + text.length)) === text;
@@ -230,5 +241,62 @@ test.describe('audio conversions', () => {
     expect(info.duration).toBeLessThan(0.65);
     const full = await convert(page, fixture('tone.wav'), 'audio/mpeg', undefined, 1);
     expect(small.bytes.length).toBeLessThan(full.bytes.length / 2);
+  });
+
+  test('audio → video paints the cover art, or an attached picture, behind the sound', async ({
+    page,
+  }) => {
+    // WebM cannot hold PCM, so the WAV is re-encoded to Opus; the cover art sets the frame size.
+    const art = await convert(page, fixture('tone-tagged.wav'), 'video/webm', async (card) => {
+      await expect(card.getByTestId('prop-picture')).toContainText('the cover art');
+    });
+    expect(art.handler).toBe('audio-video');
+    expect(art.warnings.join(' ')).toContain('cover art is the picture');
+    expect(art.duration).toBe('0:01');
+    const artInfo = await inspect(art.bytes);
+    expect(artInfo.codec).toBe('opus');
+    expect(artInfo.video).not.toBeNull();
+    expect([artInfo.video!.width, artInfo.video!.height]).toEqual([64, 48]);
+    expect(artInfo.duration).toBeGreaterThan(0.9);
+    expect(artInfo.duration).toBeLessThan(1.3);
+
+    // A picture of the user's choice, on a square frame, with the title written on it.
+    const own = await convert(
+      page,
+      fixture('tone.wav'),
+      'video/webm',
+      async (card) => {
+        await card.getByTestId('still-source').selectOption('image');
+        await card.getByTestId('background-file').setInputFiles(imageFixture('pattern.jpg'));
+        await expect(card).toContainText('Picture: pattern.jpg');
+        await card.getByTestId('frame-preset').selectOption('square');
+        await card.getByTestId('still-fit').selectOption('blur');
+        await card.getByTestId('trim-end').fill('0.5');
+      },
+      1
+    );
+    expect(own.handler).toBe('audio-video');
+    const ownInfo = await inspect(own.bytes);
+    expect([ownInfo.video!.width, ownInfo.video!.height]).toEqual([1080, 1080]);
+    expect(ownInfo.duration).toBeGreaterThan(0.4);
+    expect(ownInfo.duration).toBeLessThan(0.7);
+
+    // AAC stays AAC in MP4: the packets are copied, the cover art travels along. The file's
+    // bytes say MP4; the probe finds no video track and re-classifies it as M4A first.
+    const copied = await convert(
+      page,
+      fixture('tone-art.m4a'),
+      'video/mp4',
+      async (card) => {
+        await expect(card).toContainText('M4A');
+      },
+      2
+    );
+    expect(copied.handler).toBe('audio-video');
+    expect(copied.warnings.join(' ')).toContain('Audio copied without re-encoding (AAC)');
+    const copiedInfo = await inspect(copied.bytes);
+    expect(copiedInfo.format).toBe('MP4');
+    expect(copiedInfo.codec).toBe('aac');
+    expect(copiedInfo.video).not.toBeNull();
   });
 });

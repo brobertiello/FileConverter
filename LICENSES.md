@@ -8,27 +8,29 @@ Update this table in the same change that adds or removes a runtime dependency.
 
 ## Shipped today
 
-| Package                       | Purpose                                   | License of the package | Bundled native code                                        |
-| ----------------------------- | ----------------------------------------- | ---------------------- | ---------------------------------------------------------- |
-| react, react-dom              | UI                                        | MIT                    | —                                                          |
-| react-router-dom              | routing                                   | MIT                    | —                                                          |
-| motion                        | animation (Framer Motion)                 | MIT                    | —                                                          |
-| zustand                       | job queue state                           | MIT                    | —                                                          |
-| comlink                       | worker RPC                                | Apache-2.0             | —                                                          |
-| file-type                     | magic-byte detection                      | MIT                    | —                                                          |
-| fflate                        | ZIP for batch download, zlib for PNG iCCP | MIT                    | —                                                          |
-| @jsquash/jpeg                 | JPEG encode/decode with quality control   | Apache-2.0             | MozJPEG (BSD-3-Clause / IJG)                               |
-| @jsquash/png, @jsquash/oxipng | PNG encode/decode/optimise                | Apache-2.0             | lodepng-based encoder (MIT), oxipng (MIT)                  |
-| @jsquash/webp                 | WebP encode/decode                        | Apache-2.0             | libwebp (BSD-3-Clause)                                     |
-| @jsquash/avif                 | AVIF encode/decode                        | Apache-2.0             | libavif (BSD-2-Clause), libaom (BSD-2-Clause + AOM patent) |
-| @jsquash/resize               | Lanczos resizing                          | Apache-2.0             | squoosh resize (Apache-2.0)                                |
-| libheif-js                    | HEIC/HEIF decode                          | LGPL-3.0               | libheif (LGPL-3.0), libde265 (LGPL-3.0)                    |
-| gifenc                        | GIF and video→GIF encode                  | MIT                    | —                                                          |
-| utif                          | TIFF decode                               | MIT                    | —                                                          |
-| mediabunny                    | demux, remux, mux, WebCodecs conversion   | MPL-2.0                | —                                                          |
-| @mediabunny/mp3-encoder       | MP3 encode                                | MPL-2.0                | LAME (LGPL-2.1), loaded as a separate lazy chunk           |
-| @ffmpeg/ffmpeg, @ffmpeg/util  | ffmpeg.wasm loader and worker bridge      | MIT                    | —                                                          |
-| @ffmpeg/core-mt, @ffmpeg/core | ffmpeg.wasm binaries (fallback converter) | MIT (wrapper)          | FFmpeg **GPL-2.0-or-later** build, see below               |
+| Package                       | Purpose                                        | License of the package | Bundled native code                                        |
+| ----------------------------- | ---------------------------------------------- | ---------------------- | ---------------------------------------------------------- |
+| react, react-dom              | UI                                             | MIT                    | —                                                          |
+| react-router-dom              | routing                                        | MIT                    | —                                                          |
+| motion                        | animation (Framer Motion)                      | MIT                    | —                                                          |
+| zustand                       | job queue state                                | MIT                    | —                                                          |
+| comlink                       | worker RPC                                     | Apache-2.0             | —                                                          |
+| file-type                     | magic-byte detection                           | MIT                    | —                                                          |
+| fflate                        | ZIP for batch download, zlib for PNG iCCP      | MIT                    | —                                                          |
+| @jsquash/jpeg                 | JPEG encode/decode with quality control        | Apache-2.0             | MozJPEG (BSD-3-Clause / IJG)                               |
+| @jsquash/png, @jsquash/oxipng | PNG encode/decode/optimise                     | Apache-2.0             | lodepng-based encoder (MIT), oxipng (MIT)                  |
+| @jsquash/webp                 | WebP encode/decode                             | Apache-2.0             | libwebp (BSD-3-Clause)                                     |
+| @jsquash/avif                 | AVIF encode/decode                             | Apache-2.0             | libavif (BSD-2-Clause), libaom (BSD-2-Clause + AOM patent) |
+| @jsquash/resize               | Lanczos resizing                               | Apache-2.0             | squoosh resize (Apache-2.0)                                |
+| libheif-js                    | HEIC/HEIF decode                               | LGPL-3.0               | libheif (LGPL-3.0), libde265 (LGPL-3.0)                    |
+| gifenc                        | GIF and video→GIF encode                       | MIT                    | —                                                          |
+| gifuct-js                     | GIF frame decode where ImageDecoder is missing | MIT                    | —                                                          |
+| js-binary-schema-parser       | dependency of gifuct-js (binary parsing)       | MIT                    | —                                                          |
+| utif                          | TIFF decode                                    | MIT                    | —                                                          |
+| mediabunny                    | demux, remux, mux, WebCodecs conversion        | MPL-2.0                | —                                                          |
+| @mediabunny/mp3-encoder       | MP3 encode                                     | MPL-2.0                | LAME (LGPL-2.1), loaded as a separate lazy chunk           |
+| @ffmpeg/ffmpeg, @ffmpeg/util  | ffmpeg.wasm loader and worker bridge           | MIT                    | —                                                          |
+| @ffmpeg/core-mt, @ffmpeg/core | ffmpeg.wasm binaries (fallback converter)      | MIT (wrapper)          | FFmpeg **GPL-2.0-or-later** build, see below               |
 
 Notes
 

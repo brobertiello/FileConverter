@@ -25,6 +25,11 @@ Phases 1 to 3 are complete.
 - **Fallback**: ffmpeg.wasm, self-hosted and fetched only when needed, covers AVI, WMV, FLV,
   MPEG, 3GP, OGV and WMA inputs, OGG Vorbis and AVI outputs, and any pair the lighter engines
   decline. Files above 500 MB are refused before the core even loads.
+- **Beyond format swaps**: animated GIF → video (frames keep their timing, with a repeat
+  count), audio → video with a still picture (the cover art by default, or a picture you attach),
+  and video → a single frame at a chosen time. Behind the **Experimental** switch: video → contact
+  sheet, audio → waveform or spectrogram picture (PNG, JPEG, WebP, SVG), and a set of images →
+  timelapse, slideshow or animated GIF. `docs/ROADMAP.md` lists what could come next.
 - Batch download as ZIP, a capabilities page, and a "how it works" page.
 
 - **Properties, not settings**: each file is probed when added, and the options drawer shows

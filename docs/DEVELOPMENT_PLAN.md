@@ -160,3 +160,37 @@ ZIP/GZIP via `fflate` (already a dependency), JSON/CSV/YAML, SRT ↔ VTT.
 6. _(resolved 2026-09-03)_ **Legal gate defaults.** HEVC and AAC encode on, HEIC encode off (D34).
 7. _(resolved 2026-09-02)_ **Repo home.** Independent private GitHub repo with its own GitHub
    Actions pipeline, deployed to the shared droplet; see `docs/DECISIONS.md` D1.
+
+## Phase 6 — Beyond direct conversions ✅ (2026-09-03)
+
+Shipped
+
+- `animated-video`: animated GIF → MP4/WebM/MKV/MOV with per-frame delays, a repeat count or a
+  minimum length, transparency flattened onto a colour, even frame sizes. Frames come from
+  `ImageDecoder` where the browser has it and from gifuct-js (with pure disposal-aware
+  compositing) elsewhere; `gif-walk.ts` feeds the probe and the plan without decoding.
+- `audio-video`: audio → video with a still picture (cover art by default, a colour, or a picture
+  attached in the drawer), fit modes (contain, cover, blurred fill), frame presets, an optional
+  title overlay; audio copied when the container can hold it, re-encoded otherwise; trim.
+- `video-frames`: video → one frame at a chosen time (PNG, JPEG, WebP), and behind the
+  experimental switch a contact sheet (grid, filmstrip or column; timestamps; header; exact or
+  keyframe-only sampling).
+- `audio-image` (experimental): audio → waveform (filled, mirrored, bars, outline; mixed or
+  stacked channels; colours; transparent background) or spectrogram (window, colour map, log
+  axis) as PNG, JPEG, WebP, and SVG for the waveform. Streaming peaks, a small FFT, pure
+  rasterisers, all unit-tested.
+- `image-sequence` (experimental): several image jobs folded into one ("Combine N images into a
+  video"), ordered by natural name, EXIF capture time or as added; timelapse (fps) or slideshow
+  (seconds per image, optional dissolve); fit; frame presets; out as video or animated GIF.
+- Foundations: the experimental switch (persisted, re-plans idle jobs), `job.attachment`,
+  sequence jobs (`job.parts`, `accepts: 'sequence'`), target lists led by the input's category,
+  audio-only MP4/MOV re-classified as M4A by the probe, properties rows for every new pair.
+- Tests: 167 unit tests; Playwright scenarios for GIF → WebM, video → PNG and a contact sheet,
+  audio → WebM/MP4 with cover art, an attached picture and a copied AAC stream, audio → PNG/SVG/
+  spectrogram, and images → WebM and GIF.
+
+Deferred (see `docs/ROADMAP.md`)
+
+- Animated WebP/APNG inputs and outputs, mute/rotate/crop/normalise options, two-hop plans,
+  more formats (JPEG XL, QOI, PSD, SRT/VTT), PDF, a visualiser for audio → video, concat, speed
+  change, burn-in subtitles, drawer previews, drag ordering of sequences.

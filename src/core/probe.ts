@@ -1,3 +1,4 @@
+import { animationSeconds, walkGif } from '../handlers/image/shared/gif-walk';
 import { readImageMetadata } from '../handlers/image/shared/metadata';
 import { parseExif } from '../handlers/image/shared/metadata/exif';
 import {
@@ -165,6 +166,14 @@ export function probeImageBytes(bytes: Uint8Array, mime: MimeType): ImageFacts {
   };
   const dimensions = sniffDimensions(bytes, mime);
   if (dimensions && dimensions.width > 0 && dimensions.height > 0) facts.dimensions = dimensions;
+  if (mime === 'image/gif') {
+    const gif = walkGif(bytes);
+    if (gif) {
+      facts.frames = gif.frameCount;
+      facts.animationSeconds = animationSeconds(gif.delaysMs);
+      facts.loops = gif.loopCount;
+    }
+  }
   if (parsed) {
     facts.exifSummary = summarizeExif(parsed);
     facts.gpsPosition = exifGpsPosition(parsed);

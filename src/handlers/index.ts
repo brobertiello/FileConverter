@@ -1,9 +1,14 @@
 import type { HandlerManifest } from '../core/types';
+import { audioImageManifest } from './audio/image/manifest';
 import { audioRemuxManifest, audioTranscodeManifest } from './audio/mediabunny/manifest';
 import { canvasImageManifest } from './image/canvas/manifest';
 import { imageCodecsManifest } from './image/codecs/manifest';
+import { animatedVideoManifest } from './video/animated/manifest';
+import { videoFramesManifest } from './video/frames/manifest';
 import { videoGifManifest } from './video/gif/manifest';
 import { videoRemuxManifest, videoTranscodeManifest } from './video/mediabunny/manifest';
+import { imageSequenceManifest } from './video/sequence/manifest';
+import { audioVideoManifest } from './video/still/manifest';
 
 /**
  * Handlers that run inside the conversion workers. Adding a converter means adding its manifest
@@ -19,6 +24,11 @@ export const HANDLER_MANIFESTS: readonly HandlerManifest[] = [
   videoRemuxManifest,
   videoTranscodeManifest,
   videoGifManifest,
+  videoFramesManifest,
+  animatedVideoManifest,
   audioRemuxManifest,
   audioTranscodeManifest,
+  audioVideoManifest,
+  audioImageManifest,
+  imageSequenceManifest,
 ];

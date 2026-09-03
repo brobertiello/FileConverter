@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useId, useState } from 'react';
 import { formatBytes } from '../core/errors';
 import { formatForMime, labelForMime } from '../core/formats';
+import { isExperimentalPair } from '../core/planner';
 import { cancelJob, registry, runJob, selectTarget } from '../core/run';
 import type { ConvertPhase, MimeType } from '../core/types';
 import { useJobs, type Job, type JobStatus } from '../store/jobs';
@@ -42,6 +43,10 @@ function objectUrlFor(blob: Blob): string {
 }
 
 function describeDetection(job: Job): string {
+  if (job.parts) {
+    const kinds = [...new Set(job.parts.map((part) => labelForMime(part.mime)))];
+    return `Image sequence (${kinds.join(', ')})`;
+  }
   const detection = job.detection;
   if (!detection) return job.status === 'detecting' ? 'detecting…' : 'unrecognized type';
   if (!detection.mime) return 'unrecognized type';
@@ -168,11 +173,20 @@ export function JobCard({ job }: { job: Job }) {
         <div className="flex items-start gap-3">
           <FileGlyph mime={job.detection?.mime} />
           <div className="min-w-0 flex-1">
-            <p className="truncate font-medium" title={job.file.name}>
-              {job.file.name}
+            <p
+              className="truncate font-medium"
+              title={job.parts ? job.parts.map((part) => part.file.name).join('\n') : job.file.name}
+              data-testid="job-title"
+            >
+              {job.parts
+                ? `${job.parts.length} images: ${job.parts[0]!.file.name} … ${job.parts[job.parts.length - 1]!.file.name}`
+                : job.file.name}
             </p>
             <p className="text-xs text-slate-400">
-              {formatBytes(job.file.size)} · {describeDetection(job)}
+              {formatBytes(
+                job.parts ? job.parts.reduce((sum, part) => sum + part.file.size, 0) : job.file.size
+              )}{' '}
+              · {describeDetection(job)}
             </p>
           </div>
           <AnimatePresence mode="popLayout" initial={false}>
@@ -241,6 +255,14 @@ export function JobCard({ job }: { job: Job }) {
               {job.targets.map((target) => (
                 <option key={target} value={target}>
                   {labelForMime(target)}
+                  {job.detection?.mime &&
+                  isExperimentalPair(
+                    registry,
+                    { input: job.detection.mime, output: target },
+                    { kind: job.parts ? 'sequence' : 'file' }
+                  )
+                    ? ' · experimental'
+                    : ''}
                 </option>
               ))}
             </select>

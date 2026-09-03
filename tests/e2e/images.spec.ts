@@ -357,6 +357,16 @@ test.describe('pages', () => {
     await chip('video/quicktime').click();
     await expect(chip('video/mp4')).toHaveAttribute('data-state', 'target');
     await expect(chip('video/mp4')).toHaveAttribute('data-engine', 'remux');
-    await expect(chip('image/png')).toHaveAttribute('data-state', 'dimmed');
+    // A video can become a picture (one frame) but never an SVG.
+    await expect(chip('image/png')).toHaveAttribute('data-state', 'target');
+    await expect(chip('image/png')).toHaveAttribute('data-engine', 'native');
+    await expect(chip('image/svg+xml')).toHaveAttribute('data-state', 'dimmed');
+
+    // Experiments only light up once the switch is on: audio → SVG is a waveform.
+    await chip('audio/wav').click();
+    await expect(chip('image/svg+xml')).toHaveAttribute('data-state', 'dimmed');
+    await page.getByTestId('experimental-switch').check();
+    await expect(chip('image/svg+xml')).toHaveAttribute('data-state', 'target');
+    await expect(chip('image/svg+xml')).toHaveAttribute('data-experimental', 'true');
   });
 });

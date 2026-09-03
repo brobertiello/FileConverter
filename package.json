@@ -39,6 +39,7 @@
     "fflate": "^0.8.3",
     "file-type": "^22.0.2",
     "gifenc": "^1.0.3",
+    "gifuct-js": "^2.1.2",
     "libheif-js": "^1.19.8",
     "mediabunny": "^1.55.5",
     "motion": "^13.2.0",

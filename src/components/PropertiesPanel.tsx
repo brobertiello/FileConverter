@@ -72,7 +72,14 @@ export function PropertiesPanel({ job }: { job: Job }) {
   const category = formatForMime(input)?.category;
   const toggleCategory = category === 'audio' || category === 'video' ? category : 'image';
   const engine = planCandidates(registry, { input, output: target })[0]?.strategy;
-  const rows = describeProperties(job.facts, { target, options: job.options, stripAll, engine });
+  const rows = describeProperties(job.facts, {
+    target,
+    options: job.options,
+    stripAll,
+    engine,
+    hasAttachment: job.attachment !== null,
+    parts: job.parts?.length,
+  });
 
   const flip = (key: ToggleKey, on: boolean) => {
     const patch = toggleToOptions(key, on, toggleCategory);

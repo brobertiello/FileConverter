@@ -1,12 +1,12 @@
 import * as Comlink from 'comlink';
 import { LIMITS, isLikelyMobile } from '../config/limits';
 import { ALL_MANIFESTS } from '../handlers/main';
-import { useJobs, type Job } from '../store/jobs';
+import { useJobs, type Job, type JobPart } from '../store/jobs';
 import { detectType } from './detect';
 import { ConversionError, formatBytes, serializeError, type SerializedError } from './errors';
 import type { FileFacts } from './facts';
-import { extensionOf, labelForMime, renameForMime } from './formats';
-import { preferredTarget, resolveCandidates, validTargets } from './planner';
+import { extensionOf, formatForMime, labelForMime, renameForMime } from './formats';
+import { preferredTarget, resolveCandidates, validTargets, type PlannerOptions } from './planner';
 import { HandlerRegistry } from './registry';
 import type {
   ConversionPair,
@@ -14,6 +14,7 @@ import type {
   ConvertOptions,
   ConvertProgress,
   HandlerManifest,
+  InputPart,
   MimeType,
 } from './types';
 import type { WorkerOutcome } from './worker/api';
@@ -33,6 +34,13 @@ const FATAL_CODES: ReadonlySet<string> = new Set(['too-large', 'cancelled']);
 const activeCancels = new Map<string, () => void>();
 
 const baseName = (name: string) => name.replace(/\.[a-z0-9]+$/i, '').toLowerCase();
+
+const jobKind = (job: Pick<Job, 'parts'>): 'file' | 'sequence' => (job.parts ? 'sequence' : 'file');
+
+/** Planner options for a job: the experimental switch plus what kind of input it is. */
+export function plannerOptionsFor(kind: 'file' | 'sequence'): PlannerOptions {
+  return { experimental: useJobs.getState().settings.experimental, kind };
+}
 
 /**
  * iPhone Live Photos arrive as an image plus a `.MOV` with the same base name. The video half is
@@ -73,7 +81,8 @@ export async function addFiles(input: File[]): Promise<string[]> {
       const file = files[index];
       if (!file) return;
       const detection = await detectType(file, file.name);
-      const targets = detection.mime ? validTargets(registry, detection.mime) : [];
+      const options = plannerOptionsFor('file');
+      const targets = detection.mime ? validTargets(registry, detection.mime, options) : [];
       useJobs.getState().updateJob(id, {
         detection,
         targets,
@@ -88,22 +97,162 @@ export async function addFiles(input: File[]): Promise<string[]> {
   return ids;
 }
 
-/** Fills in the properties panel; a failed probe just leaves the panel empty. */
+/** Containers whose magic bytes say "video" even when they hold nothing but audio. */
+const AUDIO_ONLY_REFINEMENT: Readonly<Partial<Record<string, MimeType>>> = {
+  'video/mp4': 'audio/mp4',
+  'video/quicktime': 'audio/mp4',
+};
+
+/**
+ * Fills in the properties panel; a failed probe just leaves the panel empty. An MP4 or MOV that
+ * turns out to have no video track is re-classified as M4A, so it is offered the audio targets
+ * (and a still-picture video) rather than a remux that would copy silence over no picture.
+ */
 async function probeJob(id: string, input: ConvertInput): Promise<void> {
   try {
     const facts: FileFacts = await getWorkerPool().run((api): Promise<FileFacts> =>
       api.probeFacts(input)
     );
+    const job = useJobs.getState().jobs.find((candidate) => candidate.id === id);
+    if (!job) return;
+    const refined = AUDIO_ONLY_REFINEMENT[input.mime];
+    if (
+      refined &&
+      facts.kind === 'media' &&
+      !facts.video &&
+      facts.audio.length > 0 &&
+      job.status === 'ready' &&
+      job.detection
+    ) {
+      const targets = validTargets(registry, refined, plannerOptionsFor(jobKind(job)));
+      useJobs.getState().updateJob(id, {
+        facts,
+        detection: {
+          ...job.detection,
+          mime: refined,
+          extensionMismatch: false,
+          rawMime: `${job.detection.rawMime ?? input.mime} (no video track)`,
+        },
+        targets,
+        target:
+          job.target && targets.includes(job.target)
+            ? job.target
+            : preferredTarget(refined, targets),
+      });
+      return;
+    }
     useJobs.getState().updateJob(id, { facts });
   } catch {
     useJobs.getState().updateJob(id, { facts: { kind: 'none', reason: 'probe failed' } });
   }
 }
 
+/**
+ * Flips the experimental switch and re-plans every idle job: targets appear or disappear, and a
+ * target that is no longer offered falls back to the usual default.
+ */
+export function setExperimental(on: boolean): void {
+  const store = useJobs.getState();
+  store.setSettings({ experimental: on });
+  for (const job of useJobs.getState().jobs) {
+    const mime = job.detection?.mime;
+    if (!mime || job.status === 'running' || job.status === 'queued') continue;
+    const kind = jobKind(job);
+    const targets = validTargets(registry, mime, plannerOptionsFor(kind));
+    const target =
+      job.target && targets.includes(job.target)
+        ? job.target
+        : preferredTarget(mime, targets, kind);
+    const patch: Partial<Job> = { targets, target };
+    if (job.status === 'ready' && targets.length === 0) patch.status = 'unsupported';
+    if (job.status === 'unsupported' && targets.length > 0) patch.status = 'ready';
+    useJobs.getState().updateJob(job.id, patch);
+  }
+}
+
+/** Natural order: `IMG_2.jpg` before `IMG_10.jpg`. */
+const naturalCompare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
+
+/**
+ * Folds the given image jobs into one sequence job (images → video). The originals leave the
+ * list; the new job is planned with the sequence handlers only.
+ */
+export async function createSequence(ids: readonly string[]): Promise<string | null> {
+  const store = useJobs.getState();
+  const chosen = new Set(ids);
+  const parts: JobPart[] = store.jobs
+    .filter(
+      (job) =>
+        chosen.has(job.id) &&
+        !job.parts &&
+        job.detection?.mime &&
+        formatForMime(job.detection.mime)?.category === 'image'
+    )
+    .map((job) => ({ file: job.file, mime: job.detection!.mime! }))
+    .sort((a, b) => naturalCompare(a.file.name, b.file.name));
+  if (parts.length < 2) {
+    store.addNotice('A sequence needs at least two images.');
+    return null;
+  }
+  const id = store.addSequence(parts);
+  store.removeJobs(ids);
+  const first = parts[0]!;
+  const detection = await detectType(first.file, first.file.name);
+  const targets = validTargets(registry, first.mime, plannerOptionsFor('sequence'));
+  useJobs.getState().updateJob(id, {
+    detection,
+    targets,
+    target: preferredTarget(first.mime, targets, 'sequence'),
+    status: targets.length > 0 ? 'ready' : 'unsupported',
+  });
+  if (targets.length > 0)
+    void probeJob(id, { blob: first.file, mime: first.mime, name: first.file.name });
+  return id;
+}
+
+/** Image formats a background picture may use: what the image pipeline can decode. */
+const BACKGROUND_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'image/bmp',
+  'image/tiff',
+  'image/heic',
+  'image/heif',
+]);
+
+/** Attaches a background picture to a job (audio → video), checking its bytes first. */
+export async function attachBackground(id: string, file: File | null): Promise<void> {
+  const store = useJobs.getState();
+  if (!file) {
+    store.updateJob(id, { attachment: null });
+    return;
+  }
+  const detection = await detectType(file, file.name);
+  if (!detection.mime || !BACKGROUND_TYPES.has(detection.mime)) {
+    store.addNotice(
+      `${file.name} is not an image this app can decode, so it cannot be the background.`
+    );
+    return;
+  }
+  useJobs.getState().updateJob(id, {
+    attachment: { file, mime: detection.mime },
+    options: { ...useJobs.getState().jobs.find((j) => j.id === id)?.options, stillSource: 'image' },
+  });
+}
+
 function effectiveOptions(job: Job): ConvertOptions {
   const { stripAllMetadata } = useJobs.getState().settings;
   return stripAllMetadata ? { ...job.options, metadata: 'strip', keepGps: false } : job.options;
 }
+
+const toPart = (part: JobPart): InputPart => ({
+  blob: part.file,
+  mime: part.mime,
+  name: part.file.name,
+});
 
 async function runOnMainThread(
   candidate: HandlerManifest,
@@ -139,7 +288,7 @@ export async function runJob(id: string): Promise<void> {
   const options = effectiveOptions(job);
   updateJob(id, { status: 'queued', progress: null, error: null, result: null, handlerId: null });
 
-  const candidates = await resolveCandidates(registry, pair);
+  const candidates = await resolveCandidates(registry, pair, plannerOptionsFor(jobKind(job)));
   if (candidates.length === 0) {
     updateJob(id, {
       status: 'failed',
@@ -153,7 +302,13 @@ export async function runJob(id: string): Promise<void> {
     return;
   }
 
-  const input: ConvertInput = { blob: job.file, mime: pair.input, name: job.file.name };
+  const input: ConvertInput = {
+    blob: job.file,
+    mime: pair.input,
+    name: job.file.name,
+    ...(job.attachment ? { attachment: toPart(job.attachment) } : {}),
+    ...(job.parts ? { parts: job.parts.map(toPart) } : {}),
+  };
   const onProgress = (progress: ConvertProgress) => updateJob(id, { progress });
   let cancelled = false;
   const unsupported = (): SerializedError =>

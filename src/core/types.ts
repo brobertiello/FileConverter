@@ -113,6 +113,88 @@ export interface ConvertOptions {
   channels?: 1 | 2;
   /** Audio: PCM sample format for WAV and AIFF output. */
   pcmFormat?: 's16' | 's24' | 'f32';
+
+  /** Animated image → video: how many times the animation plays (1 = once). */
+  repeat?: number;
+  /** Animated image → video: keep repeating until the output lasts at least this many seconds. */
+  minSeconds?: number;
+
+  /** Audio → video: what fills the picture. `artwork` falls back to `color` when there is none. */
+  stillSource?: 'artwork' | 'color' | 'image';
+  /** Audio → video: how the picture fits the frame. `blur` fills behind a contained picture. */
+  stillFit?: 'cover' | 'contain' | 'blur';
+  /** Synthesised video (audio → video, image sequences): the frame size. */
+  framePreset?: FramePreset;
+  /** Audio → video: draw the title and artist from the tags onto the frame. */
+  titleOverlay?: boolean;
+
+  /** Video → image: seconds into the video for the single frame. Default 0. */
+  frameTime?: number;
+  /** Video → image: one frame, or a contact sheet (experimental). */
+  frameMode?: 'single' | 'sheet';
+  sheet?: SheetOptions;
+
+  /** Audio → image: which picture to draw. */
+  audioImage?: 'waveform' | 'spectrogram';
+  /** Audio → image: output size in pixels. */
+  imageSize?: { width: number; height: number };
+  waveform?: WaveformOptions;
+  spectrogram?: SpectrogramOptions;
+
+  /** Image sequence → video or GIF. */
+  sequence?: SequenceOptions;
+}
+
+/** Frame sizes for video the app draws itself. `source` keeps the picture's own size. */
+export type FramePreset = 'source' | '1080p' | '720p' | 'square' | 'vertical';
+
+export interface SheetOptions {
+  /** A grid, one horizontal strip, or one vertical strip. */
+  layout?: 'grid' | 'row' | 'column';
+  /** How many frames to sample, evenly spaced. */
+  count?: number;
+  columns?: number;
+  /** Width of each thumbnail in pixels. */
+  thumbWidth?: number;
+  /** Print the time under each frame. On by default. */
+  timestamps?: boolean;
+  /** A header line with the file's name, duration and size. On by default. */
+  header?: boolean;
+  /** Sample the nearest keyframes instead of exact times: faster, less evenly spaced. */
+  keyframesOnly?: boolean;
+}
+
+export interface WaveformOptions {
+  style?: 'filled' | 'bars' | 'line' | 'mirror';
+  /** CSS colour of the waveform. */
+  color?: string;
+  /** CSS colour behind it, or `transparent`. */
+  background?: string;
+  /** One shape for all channels, or one per channel stacked. */
+  channels?: 'mixed' | 'stacked';
+  /** Scale the loudest peak to the full height. On by default. */
+  normalize?: boolean;
+}
+
+export interface SpectrogramOptions {
+  /** FFT size in samples; larger is finer in frequency and coarser in time. */
+  window?: 1024 | 2048 | 4096;
+  colorMap?: 'magma' | 'viridis' | 'gray';
+  /** Logarithmic frequency axis (closer to how pitch is heard). */
+  logFrequency?: boolean;
+}
+
+export interface SequenceOptions {
+  /** Natural file-name order, the order the files were added, or EXIF capture time. */
+  order?: 'name' | 'added' | 'captured';
+  /** `timelapse` shows each image for one frame at `fps`; `slideshow` holds each for `secondsPerImage`. */
+  mode?: 'timelapse' | 'slideshow';
+  fps?: number;
+  secondsPerImage?: number;
+  /** How each image fits the frame; `contain` letterboxes onto `background`. */
+  fit?: 'cover' | 'contain';
+  /** Slideshow only: dissolve between images. */
+  crossfade?: boolean;
 }
 
 export type ConvertPhase =
@@ -126,11 +208,18 @@ export interface ConvertProgress {
 
 export type ProgressCallback = (progress: ConvertProgress) => void;
 
-export interface ConvertInput {
+export interface InputPart {
   blob: Blob;
   mime: MimeType;
   /** Original file name, for handlers that care about sidecars or tag defaults. */
   name: string;
+}
+
+export interface ConvertInput extends InputPart {
+  /** A companion file the conversion draws on: the background picture for audio → video. */
+  attachment?: InputPart;
+  /** An ordered image sequence (images → video). `blob` is then the first part. */
+  parts?: InputPart[];
 }
 
 export interface ConvertResult {
@@ -161,6 +250,16 @@ export interface HandlerMeta {
    * exception for work that needs the DOM (rasterising SVG through the browser's own renderer).
    */
   runsOn?: 'worker' | 'main';
+  /**
+   * Offered only while the experimental switch is on. Says nothing about correctness: these are
+   * conversions whose interface or output is still being explored (a contact sheet, a waveform).
+   */
+  experimental?: boolean;
+  /**
+   * What the handler takes: one file (the default) or an ordered image sequence. Sequence
+   * handlers are only offered to sequence jobs, and never to single files.
+   */
+  accepts?: 'file' | 'sequence';
 }
 
 /**
