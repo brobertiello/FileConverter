@@ -179,8 +179,8 @@ export function JobCard({ job }: { job: Job }) {
           </AnimatePresence>
           <ConfirmButton
             onConfirm={() => removeJob(job.id)}
-            className="btn-icon -mt-1 -mr-1"
-            armedClassName="btn-icon -mt-1 -mr-1 bg-rose-500 text-white hover:bg-rose-400 hover:text-white"
+            className="btn-icon"
+            armedClassName="btn-icon bg-rose-500 text-white hover:bg-rose-400 hover:text-white"
             label={`Remove ${job.file.name}`}
             armedLabel={`Confirm removing ${job.file.name}`}
             title="Remove"

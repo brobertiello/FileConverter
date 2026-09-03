@@ -10,6 +10,7 @@ export const HELP = {
     'Removes camera details, location, tags and album art from every file you convert, whatever each file’s own switches say. Photos still come out the right way up.',
   properties:
     'Left: what your file contains. Right: what the converted file will contain with the chosen format and switches. Flip a switch to keep or drop an item for this file; the eye shows you the details.',
+  formatsBrief: 'Every format this page reads or writes, and what each can become.',
   formats:
     'Pick a format to see every format it can become here. The coloured dot shows how the conversion is done: copied without re-encoding, by your browser’s own codecs, by a codec built into this page, or by the ffmpeg fallback.',
   measure:

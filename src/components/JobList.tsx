@@ -83,11 +83,11 @@ export function JobList() {
 
       {jobs.length > 0 && (
         <div
-          className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2 sm:gap-x-3"
+          className="flex flex-wrap items-center gap-x-1.5 gap-y-2 sm:gap-x-3"
           data-testid="job-toolbar"
         >
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4">
-            <h3 className="text-xs font-medium whitespace-nowrap text-slate-300 sm:text-sm">
+          <div className="flex min-w-0 flex-1 items-center gap-x-2 sm:gap-x-4">
+            <h3 className="shrink-0 text-xs font-medium whitespace-nowrap text-slate-300 sm:text-sm">
               {jobs.length} {jobs.length === 1 ? 'file' : 'files'}
               {done.length > 0 && (
                 <span className="hidden text-slate-500 sm:inline"> · {done.length} done</span>
@@ -95,7 +95,8 @@ export function JobList() {
             </h3>
             <PrivacySwitch />
           </div>
-          <div className="flex flex-wrap gap-x-1.5 gap-y-2 sm:gap-2">
+          {/* Combine and Download all: on phones these get a line of their own. */}
+          <div className="flex flex-wrap gap-2 empty:hidden max-sm:order-last max-sm:w-full">
             <AnimatePresence initial={false}>
               {experimental && sequenceable.length >= 2 && (
                 <motion.span
@@ -135,19 +136,21 @@ export function JobList() {
                 </motion.button>
               )}
             </AnimatePresence>
+          </div>
+          <div className="flex shrink-0 gap-x-1.5 sm:gap-2">
             <button
               type="button"
               data-testid="convert-all"
               onClick={() => void runAll()}
               disabled={readyCount === 0}
-              className="btn-primary max-sm:px-2"
+              className="btn-primary max-sm:px-2 max-sm:text-xs"
             >
               Convert all
             </button>
             <ConfirmButton
               onConfirm={clear}
-              className="btn-ghost max-sm:px-2"
-              armedClassName="btn bg-rose-500 font-semibold text-white hover:bg-rose-400 max-sm:px-2"
+              className="btn-ghost max-sm:px-2 max-sm:text-xs"
+              armedClassName="btn bg-rose-500 font-semibold text-white hover:bg-rose-400 max-sm:px-2 max-sm:text-xs"
               label="Clear"
               armedLabel="Confirm clearing every file"
               testId="clear-all"

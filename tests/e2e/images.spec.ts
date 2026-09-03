@@ -349,28 +349,30 @@ test.describe('pages', () => {
     await expect(page.getByTestId('hero')).toContainText('without uploading');
     await expect(page.getByTestId('hero')).not.toContainText('converted by your own browser');
     await expect(page.getByTestId('drop-zone')).toHaveAttribute('data-compact', 'true');
-    // The Formats section leaves the page; a "Formats" control in the footer unfolds the map.
-    await expect(page.getByTestId('format-explorer')).toHaveCount(0);
-    await expect(page.getByTestId('footer-formats-map')).toHaveCSS('height', '0px');
-    await expect(page.getByTestId('info-formats-footer')).toBeVisible();
-    await page.getByTestId('footer-formats').click();
-    await expect(page.getByTestId('footer-formats-map')).not.toHaveCSS('height', '0px');
-    await expect(
-      page.locator(
-        '[data-testid="footer-formats-map"] [data-testid="format-chip"][data-mime="image/png"]'
-      )
-    ).toBeVisible();
-    // Adding another file folds the map again.
+    // The Formats section stays at the bottom but folds; opening it is not remembered, and
+    // adding another file folds it again. The footer control is for phones only.
+    const explorer = page.getByTestId('format-explorer');
+    await expect(explorer).toHaveAttribute('data-open', 'false');
+    await expect(page.getByTestId('footer-formats')).toHaveCount(0);
+    await page.getByTestId('formats-toggle').click();
+    await expect(explorer).toHaveAttribute('data-open', 'true');
     await page.getByTestId('file-input').setInputFiles(fixture('pattern-p3-exif.png'));
-    await expect(page.getByTestId('footer-formats-map')).toHaveCSS('height', '0px');
-    // The tools are still there, icon-only on the title's row, and the drop zone sits right
-    // under the title with the files below it.
+    await expect(explorer).toHaveAttribute('data-open', 'false');
+    // The tools are still there, icon-only on the title's row, and the drop row and the files
+    // sit together in the middle of the space under the title.
     const capabilities = page.getByTestId('open-capabilities');
     await expect(capabilities).toBeVisible();
     expect((await capabilities.boundingBox())!.width).toBeLessThan(48);
-    const hero = await page.getByTestId('hero').boundingBox();
-    const drop = await page.getByTestId('drop-zone').boundingBox();
-    expect(drop!.y - (hero!.y + hero!.height)).toBeLessThan(60);
+    await expect
+      .poll(async () => {
+        const area = await page.getByTestId('work-area').boundingBox();
+        const drop = await page.getByTestId('drop-zone').boundingBox();
+        const list = await page.getByTestId('job-list').boundingBox();
+        const above = drop!.y - area!.y;
+        const below = area!.y + area!.height - (list!.y + list!.height);
+        return Math.abs(above - below);
+      })
+      .toBeLessThan(8);
     await page.getByTestId('clear-all').click();
     await page.getByTestId('clear-all').click();
     await expect(page.getByTestId('hero')).toHaveAttribute('data-compact', 'false');
@@ -380,7 +382,7 @@ test.describe('pages', () => {
   });
 
   test.describe('on a phone', () => {
-    test.use({ viewport: { width: 390, height: 800 } });
+    test.use({ viewport: { width: 390, height: 800 }, hasTouch: true });
 
     test('with a file on the page the drop zone becomes a choose and a paste button', async ({
       page,
@@ -392,12 +394,20 @@ test.describe('pages', () => {
       const choose = await page.getByTestId('choose-files').boundingBox();
       const paste = await page.getByTestId('paste-button').boundingBox();
       expect(choose!.width / paste!.width).toBeGreaterThan(1.7);
-      // The tool links keep their icons only, and Formats in the footer opens the modal.
+      // The tool links keep their icons only; the Formats section leaves the page for a footer
+      // control (with a brief tip) that opens the modal, whose own tip carries the full story.
       const link = page.getByTestId('open-capabilities');
       await expect(link).toBeVisible();
       expect((await link.boundingBox())!.width).toBeLessThan(48);
+      await expect(page.getByTestId('format-explorer')).toHaveCount(0);
+      await page.getByTestId('info-formats-footer').tap();
+      await expect(page.getByTestId('info-formats-footer-tooltip')).toContainText(
+        'Every format this page reads or writes'
+      );
       await page.getByTestId('footer-formats').click();
       await expect(page.getByTestId('modal-formats')).toBeVisible();
+      await page.getByTestId('modal-formats-lead').tap();
+      await expect(page.getByTestId('modal-formats-lead-tooltip')).toContainText('coloured dot');
     });
 
     test('the file toolbar stays on one row', async ({ page }) => {

@@ -7,6 +7,7 @@ import { ExperimentalSwitch } from '../components/ExperimentalSwitch';
 import { FormatExplorer } from '../components/FormatExplorer';
 import { PropertyGlyph } from '../components/icons';
 import { JobList } from '../components/JobList';
+import { useIsPhone } from '../components/useMediaQuery';
 import { useJobs } from '../store/jobs';
 
 const settle = { duration: 0.3, ease: [0.22, 1, 0.36, 1] as const };
@@ -105,16 +106,17 @@ function Hero({ compact }: { compact: boolean }) {
  * Three bands: the introduction at the top, the drop zone and the files in the middle, and the
  * format map pinned to the bottom. Empty, the drop zone is centred in whatever height the
  * viewport spares. With files on the page the introduction and the drop zone shrink and move up
- * under the title, the map folds, and the files become the focal point below; an empty list
- * brings everything back.
+ * under the title, the map folds (on phones it leaves for the footer), and the files become the
+ * focal point below; an empty list brings everything back.
  */
 export function ConvertPage() {
   const compact = useJobs((state) => state.jobs.length > 0);
+  const phone = useIsPhone();
   return (
     <>
       <Hero compact={compact} />
       <div
-        className={`flex flex-1 flex-col ${compact ? 'justify-start gap-4' : 'justify-center gap-8'}`}
+        className={`flex flex-1 flex-col justify-center ${compact ? 'gap-4' : 'gap-8'}`}
         data-testid="work-area"
       >
         <motion.div layout="position" transition={settle}>
@@ -124,9 +126,10 @@ export function ConvertPage() {
           <JobList />
         </motion.div>
       </div>
-      {/* With files on the page the map moves to the footer; here it folds away entirely. */}
+      {/* On phones the map moves to the footer once files are on the page; on wide screens the
+          section stays and folds. */}
       <AnimatePresence initial={false}>
-        {!compact && (
+        {!(compact && phone) && (
           <motion.div
             key="formats"
             className="mt-auto overflow-hidden"

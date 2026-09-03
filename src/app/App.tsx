@@ -2,6 +2,7 @@ import { MotionConfig } from 'motion/react';
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Footer } from '../components/Footer';
+import { HELP } from '../components/help';
 import { FormatMap } from '../components/FormatMap';
 import { Modal } from '../components/Modal';
 import { CapabilitiesPage } from '../pages/CapabilitiesPage';
@@ -83,7 +84,7 @@ export function App() {
         <Modal
           open={pathname === '/formats'}
           title="Formats"
-          lead="Every format this page reads or writes."
+          lead={HELP.formats}
           onClose={close}
           testId="modal-formats"
         >

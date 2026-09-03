@@ -7,7 +7,7 @@ export function PrivacySwitch() {
   const stripAll = useJobs((state) => state.settings.stripAllMetadata);
   const setSettings = useJobs((state) => state.setSettings);
   return (
-    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium whitespace-nowrap text-slate-300 select-none sm:gap-2">
+    <label className="flex min-w-0 cursor-pointer items-center gap-1.5 text-xs font-medium whitespace-nowrap text-slate-300 select-none sm:gap-2">
       <input
         type="checkbox"
         role="switch"
@@ -17,7 +17,7 @@ export function PrivacySwitch() {
         onChange={(event) => setSettings({ stripAllMetadata: event.target.checked })}
         className="switch"
       />
-      <span>
+      <span className="min-w-0 truncate">
         Strip <span className="hidden sm:inline">all </span>metadata
       </span>
       <InfoTip

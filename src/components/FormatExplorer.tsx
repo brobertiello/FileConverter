@@ -29,22 +29,31 @@ function writeCollapsed(collapsed: boolean): void {
 }
 
 /**
- * The Formats section at the bottom of the page. On wide screens it folds open in place and
- * remembers whether it was left open; on phones the same header opens the map as a modal,
- * since a wall of chips below the fold reads badly on a small screen.
+ * The Formats section at the bottom of the page. On wide screens it folds open in place and,
+ * while the page is empty, remembers whether it was left open. With files on the page it is
+ * open only for the list it was opened on: adding or removing a file folds it again, and that
+ * opening is not remembered. On phones the same header opens the map as a modal, since a wall
+ * of chips below the fold reads badly on a small screen.
  */
 export function FormatExplorer() {
   const experimental = useJobs((state) => state.settings.experimental);
+  const jobCount = useJobs((state) => state.jobs.length);
   const phone = useIsPhone();
   const navigate = useNavigate();
   const [open, setOpen] = useState(() => !readCollapsed());
+  const [openedAt, setOpenedAt] = useState<number | null>(null);
   const mapId = useId();
-  const expanded = !phone && open;
+  const focused = jobCount > 0;
+  const expanded = !phone && (focused ? openedAt === jobCount : open);
   const formatCount = countFormats(experimental);
 
   const toggle = () => {
     if (phone) {
       void navigate('/formats');
+      return;
+    }
+    if (focused) {
+      setOpenedAt(expanded ? null : jobCount);
       return;
     }
     setOpen((current) => {

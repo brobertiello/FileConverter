@@ -490,13 +490,16 @@ With files on the page the introduction is in the way, so the page has two state
 `jobs.length` (2026-09-03). Empty: the full hero (title, subtitle, tools on their own row), the
 drop zone centred in the spare height and the Formats map at the bottom as the user left it.
 Focused: the title on one row with the tools beside it as icons only (phones shorten it to
-"Convert files…"), no subtitle, the drop zone directly under the title (a one-line drop row on
-wide screens, a two-thirds "Choose files" plus one-third "Paste" pair on phones) and the file
-list right below it as the focal point. The Formats section leaves the page: a small "Formats"
-control with its "i" sits in the footer instead, opening the modal on phones and unfolding the
-map above the footer row on wide screens; that fold closes whenever the list changes, so adding
-a file never leaves the map up. On phones the file toolbar (count, strip switch, Convert all,
-Clear) fits one row: the count hides its "· N done" and the buttons lose some padding.
+"Convert files…"), no subtitle, and the drop zone (a one-line drop row on wide screens, a
+two-thirds "Choose files" plus one-third "Paste" pair on phones) with the file list right
+under it, the pair centred in the height left under the title until it outgrows it and the
+page scrolls. On wide screens the Formats section stays at the
+bottom, folded: it can be opened, that is not remembered, and any change to the list folds it
+again, so adding a file never leaves the map up. On phones it leaves the page for a small
+"Formats" control in the footer that opens the modal; its "i" is one line, while the modal's own
+"i" carries the full explanation. On phones the file toolbar (count, strip switch, Convert all,
+Clear) fits one row: the count hides its "· N done", the buttons shrink, and the switch label
+truncates before anything wraps.
 Emptying the list brings everything back. The two hero and drop-zone states crossfade inside
 an animated height (`AutoHeight` with `AnimatePresence mode="wait"`), so the layout change is a
 settle rather than a jump.
