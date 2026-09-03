@@ -413,10 +413,21 @@ test.describe('pages', () => {
     test('the file toolbar stays on one row', async ({ page }) => {
       await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
       await expect(page.getByTestId('job-card')).toHaveAttribute('data-status', 'ready');
-      const count = await page.getByTestId('job-toolbar').getByRole('heading').boundingBox();
-      const clear = await page.getByRole('button', { name: 'Clear' }).boundingBox();
-      const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
-      expect(Math.abs(middle(count!) - middle(clear!))).toBeLessThan(4);
+      // Both boxes in one frame: the list is still sliding into place, and two reads at
+      // different moments would disagree by however far it moved in between.
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const middle = (selector: string) => {
+              const box = document.querySelector(selector)!.getBoundingClientRect();
+              return box.y + box.height / 2;
+            };
+            return Math.abs(
+              middle('[data-testid="job-toolbar"] h3') - middle('[data-testid="clear-all"]')
+            );
+          })
+        )
+        .toBeLessThan(4);
     });
 
     test('the Formats header opens the map as a modal instead of unfolding it', async ({
