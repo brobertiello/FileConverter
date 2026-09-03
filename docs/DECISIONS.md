@@ -327,3 +327,12 @@ opt-in because it burns a few seconds of CPU.
 The job card's `layout` animation scaled the whole card while the options drawer mounted, which
 read as a rubber band. The card now animates position only and the drawer animates its own
 height from zero with an ease-out curve; the eye details do the same.
+
+## D42 — One page, two modals
+
+The header is gone (2026-09-03). The app is a single page: the hero carries two links, "How it
+works" and "Capabilities", that open modals built on a native `<dialog>` (focus stays inside,
+Esc and the backdrop close it, the page behind stops scrolling). The modals are driven by the
+route, so `/how-it-works` and `/capabilities` still deep-link, the back button closes them, the
+PWA start page is unaffected and the existing tests kept their URLs. Closing navigates to `/`.
+The old `/about` redirects.

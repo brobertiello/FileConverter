@@ -135,14 +135,8 @@ export function CapabilitiesPage() {
     : [];
 
   return (
-    <section className="flex flex-col gap-8">
-      <header className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Capabilities</h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Probed live, in this tab and in a worker. Nothing leaves the page.
-          </p>
-        </div>
+    <section className="flex flex-col gap-6">
+      <div className="flex justify-end">
         <button
           type="button"
           className="btn-outline"
@@ -151,7 +145,7 @@ export function CapabilitiesPage() {
         >
           {copied ? 'Copied' : 'Copy as JSON'}
         </button>
-      </header>
+      </div>
 
       {!report && <p className="text-sm text-slate-400">Probing…</p>}
 

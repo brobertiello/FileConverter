@@ -1,7 +1,7 @@
 import { MotionConfig } from 'motion/react';
 import { useEffect } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { Brand } from '../components/Brand';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Modal } from '../components/Modal';
 import { TrustBanner } from '../components/TrustBanner';
 import { CapabilitiesPage } from '../pages/CapabilitiesPage';
 import { ConvertPage } from '../pages/ConvertPage';
@@ -13,9 +13,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/capabilities': 'Capabilities — Convert',
 };
 
-const navClass = ({ isActive }: { isActive: boolean }) =>
-  `nav-link flex items-center gap-2 ${isActive ? 'nav-link-active' : ''}`;
-
 function usePageTitle() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -23,8 +20,16 @@ function usePageTitle() {
   }, [pathname]);
 }
 
+/**
+ * One page. "How it works" and "Capabilities" are modals over it, driven by the route so deep
+ * links, the back button and the PWA start page all keep working; closing returns to "/".
+ */
 export function App() {
   usePageTitle();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const close = () => navigate('/');
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-screen flex-col">
@@ -32,34 +37,13 @@ export function App() {
           Skip to content
         </a>
 
-        <header className="sticky top-0 z-20 border-b border-slate-800/80 bg-slate-950/75 backdrop-blur-md">
-          <nav
-            aria-label="Main"
-            className="mx-auto flex max-w-5xl items-center justify-center gap-1 px-4 py-2.5 sm:gap-2 sm:px-6"
-          >
-            <NavLink to="/" end className={navClass}>
-              <Brand className="size-6" />
-              <span className="text-base font-semibold tracking-tight">Convert</span>
-            </NavLink>
-            <NavLink to="/how-it-works" className={navClass}>
-              How it works
-            </NavLink>
-            <NavLink to="/capabilities" className={navClass}>
-              Capabilities
-            </NavLink>
-          </nav>
-        </header>
-
         <main
           id="main"
           tabIndex={-1}
-          className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-4 py-8 outline-none sm:px-6 sm:py-12"
+          className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-4 py-10 outline-none sm:px-6 sm:py-14"
         >
           <Routes>
-            <Route path="/" element={<ConvertPage />} />
-            <Route path="/how-it-works" element={<HowItWorksPage />} />
             <Route path="/about" element={<Navigate to="/how-it-works" replace />} />
-            <Route path="/capabilities" element={<CapabilitiesPage />} />
             <Route path="*" element={<ConvertPage />} />
           </Routes>
         </main>
@@ -70,6 +54,25 @@ export function App() {
             <p>Free software · AGPL-3.0 · v{__APP_VERSION__}</p>
           </div>
         </footer>
+
+        <Modal
+          open={pathname === '/how-it-works'}
+          title="How it works"
+          lead="Files convert inside your browser. No upload, no server."
+          onClose={close}
+          testId="modal-how-it-works"
+        >
+          <HowItWorksPage />
+        </Modal>
+        <Modal
+          open={pathname === '/capabilities'}
+          title="Capabilities"
+          lead="Probed live, in this tab and in a worker. Nothing leaves the page."
+          onClose={close}
+          testId="modal-capabilities"
+        >
+          <CapabilitiesPage />
+        </Modal>
       </div>
     </MotionConfig>
   );

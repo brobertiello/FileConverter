@@ -56,7 +56,9 @@ development plan, architecture notes, decision log, and deployment guide.
 - Files are probed in a worker after detection (`src/core/probe.ts`) into `job.facts`;
   `src/core/facts.ts` (pure, unit-tested) turns facts + target + options into the property rows
   the drawer's `PropertiesPanel` renders, and its capability tables must mirror the handlers.
-- The capabilities page reads the device (`src/core/device.ts`), explains it (`src/core/estimates.ts`,
+- One page: How-it-works and Capabilities are route-driven `<dialog>` modals (`src/components/Modal.tsx`,
+  opened from the hero links; `/how-it-works` and `/capabilities` deep-link and closing goes to `/`).
+- The Capabilities modal reads the device (`src/core/device.ts`), explains it (`src/core/estimates.ts`,
   pure and unit-tested; its numbers must mirror the pool size, thread cap and memory gates) and
   measures encoders on demand (`src/core/bench.ts` in a pool worker).
 - Offline lives in `src/sw/`: `strategy.ts` (pure, unit-tested) → `service.worker.ts` (built to

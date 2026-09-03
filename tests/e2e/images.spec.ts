@@ -301,6 +301,28 @@ test.describe('batch and notices', () => {
 });
 
 test.describe('pages', () => {
+  test('the hero links open the modals; Esc and the close button return to the page', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await page.getByTestId('open-how-it-works').click();
+    const how = page.getByTestId('modal-how-it-works');
+    await expect(how).toBeVisible();
+    await expect(page).toHaveURL(/[/]how-it-works$/);
+    await expect(how.getByRole('heading', { name: 'How it works' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(how).toBeHidden();
+    await expect(page).toHaveURL(/[/]$/);
+
+    await page.getByTestId('open-capabilities').click();
+    const caps = page.getByTestId('modal-capabilities');
+    await expect(caps).toBeVisible();
+    await expect(caps.getByTestId('device-stats')).toBeVisible();
+    await caps.getByTestId('modal-close').click();
+    await expect(caps).toBeHidden();
+    await expect(page.getByTestId('drop-zone')).toBeVisible();
+  });
+
   test('capabilities page probes the main thread and a worker', async ({ page }) => {
     await page.goto('/capabilities');
     const table = page.getByTestId('capabilities-table');

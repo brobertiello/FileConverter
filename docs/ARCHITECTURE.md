@@ -188,6 +188,12 @@ outputs only ffmpeg writes here (OGG Vorbis, AVI).
 - Debugging: set `localStorage['debug:ffmpeg'] = '1'` and ffmpeg's own log, plus the argv, is
   mirrored to the console. Failures always carry the last log lines in the error detail.
 
+## Pages and modals
+
+There is one page (`ConvertPage`). "How it works" and "Capabilities" render inside `Modal`, a
+native `<dialog>` wrapper, and are opened by the route (`/how-it-works`, `/capabilities`) so
+links, history and the PWA start URL behave; the hero's two links are plain router links (D42).
+
 ## Facts and properties (`src/core/facts.ts`, `src/core/probe.ts`)
 
 After detection, `run.ts` asks a pool worker to probe the file (D37): images give alpha

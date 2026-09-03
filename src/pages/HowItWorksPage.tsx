@@ -194,16 +194,7 @@ const LIMITS: Array<{ icon: GlyphName; text: ReactNode }> = [
 
 export function HowItWorksPage() {
   return (
-    <article className="prose-block flex flex-col gap-10 text-slate-300">
-      <header className="flex flex-col gap-2">
-        <h2 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-          How it works
-        </h2>
-        <p className="text-lg text-slate-300">
-          Files convert <Key>inside your browser</Key>. No upload, no server.
-        </p>
-      </header>
-
+    <article className="prose-block flex flex-col gap-8 text-slate-300">
       <ul className="grid gap-3 sm:grid-cols-3">
         {PILLARS.map((pillar) => (
           <li key={pillar.title} className="card flex flex-col gap-3 p-4">
