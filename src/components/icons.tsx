@@ -9,10 +9,46 @@ export type GlyphName =
   | 'route'
   | 'cpu'
   | 'download'
-  | 'eye';
+  | 'eye'
+  | 'memory'
+  | 'gpu'
+  | 'storage'
+  | 'network'
+  | 'bolt';
 
 /** Stroke icons for the properties panel, the explorer and the About page. 24-unit grid. */
 const PATHS: Record<GlyphName, React.ReactNode> = {
+  memory: (
+    <>
+      <rect x="3" y="7" width="18" height="10" rx="1.5" />
+      <path d="M7 7v10M11 7v10M15 7v10M19 7v10M3 12h18" />
+    </>
+  ),
+  gpu: (
+    <>
+      <rect x="3" y="6" width="18" height="11" rx="2" />
+      <circle cx="12" cy="11.5" r="3" />
+      <path d="M6 20h12M8 17v3M16 17v3" />
+    </>
+  ),
+  storage: (
+    <>
+      <rect x="3" y="5" width="18" height="6" rx="1.5" />
+      <rect x="3" y="13" width="18" height="6" rx="1.5" />
+      <path d="M7 8h.01M7 16h.01" />
+    </>
+  ),
+  network: (
+    <>
+      <path d="M2 9a14 14 0 0 1 20 0M5.5 12.5a9 9 0 0 1 13 0M9 16a4 4 0 0 1 6 0" />
+      <circle cx="12" cy="19" r="1" />
+    </>
+  ),
+  bolt: (
+    <>
+      <path d="M13 3 5 13h6l-1 8 8-10h-6l1-8Z" />
+    </>
+  ),
   eye: (
     <>
       <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ffmpegThreads, implications, poolSize, type DeviceSummary } from './estimates';
+import { ffmpegThreads, implications, poolSize, seconds, type DeviceSummary } from './estimates';
 
 const laptop: DeviceSummary = {
   cores: 8,
@@ -21,17 +21,25 @@ describe('device implications', () => {
     expect(ffmpegThreads(16, true)).toBe(4);
     expect(ffmpegThreads(4, true)).toBe(2);
     expect(ffmpegThreads(16, false)).toBe(1);
+    expect(seconds(0.4)).toBe('under 1 s');
+    expect(seconds(3.24)).toBe('3.2 s');
+    expect(seconds(26.4)).toBe('26 s');
+    expect(seconds(150)).toBe('3 min');
   });
 
-  it('describes a laptop', () => {
+  it('describes a laptop in one line each', () => {
     const items = byId(laptop);
-    expect(items['parallel']!.title).toBe('4 files at a time');
-    expect(items['parallel']!.text).toContain('4 threads');
+    expect(items['parallel']!.headline).toBe('Up to 4 files at once');
+    expect(items['parallel']!.detail).toBe('8 cores · ffmpeg uses 4 threads');
     expect(items['isolation']!.tone).toBe('good');
+    expect(items['memory']!.headline).toBe('8 GB of memory');
     expect(items['memory']!.tone).toBe('good');
-    expect(items['storage']!.title).toBe('120 GB of scratch space');
-    expect(items['download']!.title).toContain('about 5.1 s');
+    expect(items['storage']!.headline).toBe('120 GB of scratch space');
+    expect(items['download']!.headline).toBe('ffmpeg core: ~5.1 s to fetch');
     expect(items['video']).toBeUndefined();
+    for (const item of Object.values(items)) {
+      expect(item.headline.length).toBeLessThanOrEqual(48);
+    }
   });
 
   it('warns on a small phone without isolation', () => {
@@ -43,12 +51,12 @@ describe('device implications', () => {
       storageQuotaGb: 1,
       downlinkMbps: 4,
     });
-    expect(items['parallel']!.text).toContain('1 thread');
+    expect(items['parallel']!.detail).toContain('1 thread');
     expect(items['isolation']!.tone).toBe('warn');
     expect(items['memory']!.tone).toBe('warn');
-    expect(items['memory']!.text).toContain('500 MB');
+    expect(items['memory']!.detail).toContain('500 MB');
     expect(items['storage']!.tone).toBe('warn');
-    expect(items['download']!.title).toContain('about 64 s');
+    expect(items['download']!.headline).toBe('ffmpeg core: ~64 s to fetch');
   });
 
   it('turns measurements into estimates', () => {
@@ -60,9 +68,9 @@ describe('device implications', () => {
       webpMegapixelsPerSecond: 6,
     });
     // 250 fps at 640×360 ≈ 27.8 fps at 1080p → 300 frames ≈ 10.8 s.
-    expect(items['video']!.title).toBe('Video re-encode: about 11 s per 10 s of 1080p');
-    expect(items['video']!.text).toContain('hardware acceleration');
-    expect(items['image']!.title).toBe('Photo to WebP: about 2.0 s per 12 MP');
+    expect(items['video']!.headline).toBe('10 s of 1080p re-encodes in ~11 s');
+    expect(items['video']!.detail).toContain('H.264 hardware');
+    expect(items['image']!.headline).toBe('12 MP photo to WebP in ~2.0 s');
 
     const none = byId(laptop, {
       videoFps: null,
@@ -71,7 +79,7 @@ describe('device implications', () => {
       videoFrame: { width: 640, height: 360 },
       webpMegapixelsPerSecond: null,
     });
-    expect(none['video']!.title).toBe('No WebCodecs video encoder');
+    expect(none['video']!.headline).toBe('No native video encoder');
     expect(none['image']).toBeUndefined();
   });
 });

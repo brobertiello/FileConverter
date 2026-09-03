@@ -308,7 +308,7 @@ test.describe('pages', () => {
     await expect(table).toContainText('Cross-origin isolated');
     await expect(table.locator('tbody tr').first()).toContainText('yes');
     // The device section reads what the browser exposes and turns it into plain statements.
-    await expect(page.getByTestId('device-stats')).toContainText('cores');
+    await expect(page.getByTestId('device-stats')).toContainText(/cores/i);
     await expect(page.getByTestId('implication-parallel')).toBeVisible();
     await page.getByTestId('measure-button').click();
     await expect(page.getByTestId('implication-video')).toBeVisible({ timeout: 90_000 });

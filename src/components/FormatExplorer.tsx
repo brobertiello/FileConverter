@@ -192,10 +192,7 @@ export function FormatExplorer() {
             </span>
           ))}
         </p>
-        <p>
-          The dot shows the first choice; the converter tries the next engine when one declines.
-          Inputs are detected from their bytes, so a mislabeled file still lands in the right place.
-        </p>
+        <p>Dot = first-choice engine; the next one is tried if it declines.</p>
       </div>
     </div>
   );

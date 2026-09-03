@@ -1,9 +1,9 @@
 import { LIMITS } from '../config/limits';
 
 /**
- * Turns device stats and optional measurements into plain statements about what this machine
+ * Turns device stats and optional measurements into short statements about what this machine
  * can convert and how long it takes. Pure, so the wording is unit-tested; the capabilities page
- * only renders the result.
+ * only renders the result as one-line bullets.
  */
 
 export interface DeviceSummary {
@@ -25,10 +25,16 @@ export interface Measurements {
   webpMegapixelsPerSecond: number | null;
 }
 
+export type ImplicationIcon =
+  'bolt' | 'shield' | 'memory' | 'storage' | 'download' | 'video' | 'thumbnail';
+
 export interface Implication {
   id: string;
-  title: string;
-  text: string;
+  icon: ImplicationIcon;
+  /** One short line. */
+  headline: string;
+  /** Optional muted follow-up, also short. */
+  detail?: string;
   tone: 'good' | 'note' | 'warn';
 }
 
@@ -47,68 +53,83 @@ const FFMPEG_CORE_MB = 32;
 const HD_FRAME = 1920 * 1080;
 const CLIP_FRAMES = 300; // 10 s at 30 fps
 
-function seconds(value: number): string {
-  if (value < 1) return 'under a second';
-  if (value < 10) return `about ${value.toFixed(1)} s`;
-  if (value < 90) return `about ${Math.round(value)} s`;
-  return `about ${Math.round(value / 60)} min`;
+/** "under 1 s", "3.2 s", "26 s", "2 min". */
+export function seconds(value: number): string {
+  if (value < 1) return 'under 1 s';
+  if (value < 10) return `${value.toFixed(1)} s`;
+  if (value < 90) return `${Math.round(value)} s`;
+  return `${Math.round(value / 60)} min`;
+}
+
+/** "under 1 s" or "~3.2 s": an estimate, so it carries a tilde unless it is already a bound. */
+function approx(value: number): string {
+  return value < 1 ? seconds(value) : `~${seconds(value)}`;
 }
 
 export function implications(device: DeviceSummary, measured?: Measurements | null): Implication[] {
   const out: Implication[] = [];
   const pool = poolSize(device.cores);
   const threads = ffmpegThreads(device.cores, device.isolated);
+  const refuse = Math.round(LIMITS.ffmpegRefuseBytes / 1024 ** 2);
+  const warn = Math.round(LIMITS.ffmpegWarnBytes / 1024 ** 2);
 
   out.push({
     id: 'parallel',
-    title: `${pool} ${pool === 1 ? 'file' : 'files'} at a time`,
-    text:
+    icon: 'bolt',
+    headline: `Up to ${pool} ${pool === 1 ? 'file' : 'files'} at once`,
+    detail:
       device.cores === null
-        ? 'The browser does not say how many cores it has, so the converter assumes a small machine.'
-        : `${device.cores} logical cores: up to ${pool} conversions run in parallel, and the ffmpeg fallback uses ${threads} ${threads === 1 ? 'thread' : 'threads'}.`,
+        ? 'core count not reported'
+        : `${device.cores} cores · ffmpeg uses ${threads} ${threads === 1 ? 'thread' : 'threads'}`,
     tone: pool >= 3 ? 'good' : 'note',
   });
 
   out.push({
     id: 'isolation',
-    title: device.isolated ? 'Multithreaded WebAssembly' : 'Single-threaded WebAssembly',
-    text: device.isolated
-      ? 'The page is cross-origin isolated, so the multithreaded ffmpeg core and threaded codecs are available.'
-      : 'The page is not cross-origin isolated (a proxy may be stripping headers), so the fallback converter runs single-threaded and several times slower.',
+    icon: 'shield',
+    headline: device.isolated ? 'Multithreaded WebAssembly' : 'Single-threaded WebAssembly',
+    detail: device.isolated
+      ? 'cross-origin isolated'
+      : 'not cross-origin isolated · ffmpeg several times slower',
     tone: device.isolated ? 'good' : 'warn',
   });
 
-  const refuse = Math.round(LIMITS.ffmpegRefuseBytes / 1024 ** 2);
-  const warn = Math.round(LIMITS.ffmpegWarnBytes / 1024 ** 2);
   if (device.memoryGb !== null && device.memoryGb <= 4) {
     out.push({
       id: 'memory',
-      title: `About ${device.memoryGb} GB of memory`,
-      text: `Tight for large files: the ffmpeg fallback keeps the whole file in memory (warns above ${warn} MB, refuses above ${refuse} MB), and browsers on small devices can run out well before that. Native and WebAssembly paths stream, so images and most video remuxes are fine.`,
+      icon: 'memory',
+      headline: `About ${device.memoryGb} GB of memory`,
+      detail: `large files may fail · ffmpeg warns at ${warn} MB, refuses at ${refuse} MB`,
       tone: 'warn',
     });
   } else if (device.mobile) {
     out.push({
       id: 'memory',
-      title: 'Phone or tablet memory',
-      text: `Mobile browsers get far less memory than laptops. Files above ${Math.round(LIMITS.mobileWarnBytes / 1024 ** 2)} MB get a warning here, and the ffmpeg fallback refuses anything above ${refuse} MB.`,
+      icon: 'memory',
+      headline: 'Phone or tablet memory',
+      detail: `warning above ${Math.round(LIMITS.mobileWarnBytes / 1024 ** 2)} MB · ffmpeg refuses over ${refuse} MB`,
       tone: 'warn',
     });
   } else {
     out.push({
       id: 'memory',
-      title:
-        device.memoryGb !== null ? `At least ${device.memoryGb} GB of memory` : 'Desktop memory',
-      text: `Comfortable for everything the native and WebAssembly paths do; they stream. Only the ffmpeg fallback holds the whole file: it warns above ${warn} MB and refuses above ${refuse} MB.`,
+      icon: 'memory',
+      headline: device.memoryGb !== null ? `${device.memoryGb} GB of memory` : 'Desktop memory',
+      detail: `everything streams except ffmpeg, which refuses files over ${refuse} MB`,
       tone: 'good',
     });
   }
 
   if (device.storageQuotaGb !== null) {
+    const gb =
+      device.storageQuotaGb >= 10
+        ? String(Math.round(device.storageQuotaGb))
+        : device.storageQuotaGb.toFixed(1);
     out.push({
       id: 'storage',
-      title: `${device.storageQuotaGb >= 10 ? Math.round(device.storageQuotaGb) : device.storageQuotaGb.toFixed(1)} GB of scratch space`,
-      text: "Large video outputs stream into the browser's private storage instead of memory, so a multi-gigabyte remux is limited by this quota, not by RAM. The space is released as soon as the download is ready.",
+      icon: 'storage',
+      headline: `${gb} GB of scratch space`,
+      detail: 'large video outputs stream to disk, not memory',
       tone: device.storageQuotaGb >= 2 ? 'good' : 'warn',
     });
   }
@@ -117,8 +138,9 @@ export function implications(device: DeviceSummary, measured?: Measurements | nu
     const secs = (FFMPEG_CORE_MB * 8) / device.downlinkMbps;
     out.push({
       id: 'download',
-      title: `ffmpeg core: ${seconds(secs)} to fetch`,
-      text: `The ${FFMPEG_CORE_MB} MB fallback engine downloads once, the first time a legacy format needs it, and stays cached for later visits, offline included.`,
+      icon: 'download',
+      headline: `ffmpeg core: ${approx(secs)} to fetch`,
+      detail: `${FFMPEG_CORE_MB} MB, once · cached afterwards, offline too`,
       tone: secs > 30 ? 'warn' : 'note',
     });
   }
@@ -130,15 +152,17 @@ export function implications(device: DeviceSummary, measured?: Measurements | nu
       const clip = CLIP_FRAMES / hdFps;
       out.push({
         id: 'video',
-        title: `Video re-encode: ${seconds(clip)} per 10 s of 1080p`,
-        text: `Measured ${Math.round(measured.videoFps)} fps encoding ${measured.videoFrame.width}×${measured.videoFrame.height} ${measured.videoCodec ?? 'video'} with ${measured.videoHardware ? 'hardware acceleration' : 'a software encoder'}, which scales to roughly ${Math.round(hdFps)} fps at 1080p. Stream copies (MOV → MP4 with the same codec) skip encoding entirely and run at disk speed.`,
+        icon: 'video',
+        headline: `10 s of 1080p re-encodes in ${approx(clip)}`,
+        detail: `${Math.round(measured.videoFps)} fps at ${measured.videoFrame.width}×${measured.videoFrame.height} · ${measured.videoCodec ?? 'video'} ${measured.videoHardware ? 'hardware' : 'software'} · stream copies skip this`,
         tone: hdFps >= 60 ? 'good' : hdFps >= 20 ? 'note' : 'warn',
       });
     } else {
       out.push({
         id: 'video',
-        title: 'No WebCodecs video encoder',
-        text: 'This browser cannot encode video natively, so re-encodes fall back to ffmpeg in WebAssembly: roughly 50–100 fps at 640×360 on a desktop, several times slower at 1080p. Stream copies are unaffected.',
+        icon: 'video',
+        headline: 'No native video encoder',
+        detail: 're-encodes use ffmpeg · ~50–100 fps at 640×360 on a desktop',
         tone: 'warn',
       });
     }
@@ -146,8 +170,9 @@ export function implications(device: DeviceSummary, measured?: Measurements | nu
       const photo = 12 / measured.webpMegapixelsPerSecond;
       out.push({
         id: 'image',
-        title: `Photo to WebP: ${seconds(photo)} per 12 MP`,
-        text: `Measured ${measured.webpMegapixelsPerSecond.toFixed(1)} megapixels per second in a worker. JPEG encodes are a little faster, AVIF several times slower.`,
+        icon: 'thumbnail',
+        headline: `12 MP photo to WebP in ${approx(photo)}`,
+        detail: `${measured.webpMegapixelsPerSecond.toFixed(1)} MP/s in a worker · JPEG faster, AVIF slower`,
         tone: photo <= 3 ? 'good' : 'note',
       });
     }

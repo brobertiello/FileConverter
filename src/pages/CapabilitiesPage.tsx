@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { PropertyGlyph, type GlyphName } from '../components/icons';
 import { probeCapabilities, type Capability } from '../core/capabilities';
 import { describeDevice, type DeviceStats } from '../core/device';
 import { implications, type Implication, type Measurements } from '../core/estimates';
@@ -43,41 +44,46 @@ const TONE: Record<Implication['tone'], string> = {
   warn: 'bg-amber-400',
 };
 
-function statRows(device: DeviceStats): Array<{ label: string; value: string }> {
-  const gb = (value: number) => (value >= 10 ? Math.round(value) : Number(value.toFixed(1)));
+interface Tile {
+  icon: GlyphName;
+  label: string;
+  value: string;
+  tone?: 'good' | 'warn';
+}
+
+/** Only what changes a conversion: cores, memory, GPU, isolation, scratch space, network. */
+function tiles(device: DeviceStats): Tile[] {
+  const gb = (value: number) => (value >= 10 ? String(Math.round(value)) : value.toFixed(1));
   return [
+    { icon: 'cpu', label: 'Cores', value: device.cores === null ? '—' : String(device.cores) },
     {
-      label: 'Logical cores',
-      value: device.cores === null ? 'not reported' : String(device.cores),
-    },
-    {
+      icon: 'memory',
       label: 'Memory',
-      value: device.memoryGb === null ? 'not reported' : `about ${device.memoryGb} GB`,
+      value: device.memoryGb === null ? '—' : `${device.memoryGb} GB`,
     },
-    { label: 'Platform', value: `${device.platform}${device.mobile ? ' (mobile)' : ''}` },
-    { label: 'GPU', value: device.gpu ?? 'not exposed' },
+    { icon: 'gpu', label: 'GPU', value: device.gpu ?? 'not exposed' },
     {
-      label: 'Screen',
-      value: `${device.screen.width}×${device.screen.height} @${device.screen.dpr}×`,
-    },
-    { label: 'Cross-origin isolated', value: device.isolated ? 'yes' : 'no' },
-    {
-      label: 'Scratch storage',
-      value:
-        device.storageQuotaGb === null
-          ? 'not reported'
-          : `${gb(device.storageQuotaGb)} GB available${device.storageUsedMb !== null ? `, ${Math.round(device.storageUsedMb)} MB used` : ''}`,
+      icon: 'shield',
+      label: 'WebAssembly',
+      value: device.isolated ? 'Multithreaded' : 'Single-threaded',
+      tone: device.isolated ? 'good' : 'warn',
     },
     {
+      icon: 'storage',
+      label: 'Scratch space',
+      value: device.storageQuotaGb === null ? '—' : `${gb(device.storageQuotaGb)} GB`,
+    },
+    {
+      icon: 'network',
       label: 'Network',
-      value: device.downlinkMbps === null ? 'not reported' : `about ${device.downlinkMbps} Mbps`,
+      value: device.downlinkMbps === null ? '—' : `${device.downlinkMbps} Mbps`,
     },
   ];
 }
 
 /**
- * Runtime capability dump (handoff §11) plus a plain-language reading of this machine: what it
- * can convert, how many at once, and, after an opt-in measurement, roughly how long things take.
+ * Runtime capability dump (handoff §11) plus a reading of this machine: what it can convert,
+ * how many at once, and, after an opt-in measurement, roughly how long things take.
  */
 export function CapabilitiesPage() {
   const [report, setReport] = useState<Report | null>(null);
@@ -134,8 +140,7 @@ export function CapabilitiesPage() {
         <div>
           <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Capabilities</h2>
           <p className="mt-1 text-sm text-slate-400">
-            What this browser and this machine can do, probed live on the main thread and inside a
-            worker. Nothing here leaves the page.
+            Probed live, in this tab and in a worker. Nothing leaves the page.
           </p>
         </div>
         <button
@@ -152,75 +157,79 @@ export function CapabilitiesPage() {
 
       {device && (
         <section className="flex flex-col gap-4" aria-labelledby="device-heading">
-          <h3 id="device-heading" className="text-lg font-medium">
-            This device
-          </h3>
-          <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="device-stats">
-            {statRows(device).map((row) => (
-              <div key={row.label} className="card flex flex-col gap-0.5 px-3 py-2.5">
-                <dt className="section-label">{row.label}</dt>
-                <dd className="truncate text-sm text-slate-100" title={row.value}>
-                  {row.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-slate-400">
-              What that means for conversions here.{' '}
-              {measured
-                ? 'Timings below come from a measurement on this machine.'
-                : 'Measure to add real timings: a few seconds of CPU, nothing sent.'}
-            </p>
+            <h3 id="device-heading" className="text-lg font-medium">
+              This device
+            </h3>
             <button
               type="button"
-              className="btn-primary"
+              className="btn-outline"
               data-testid="measure-button"
               onClick={() => void measure()}
               disabled={measuring === 'running'}
+              title="Encodes a few synthetic frames and one picture in a worker. A few seconds of CPU, nothing sent."
             >
               {measuring === 'running'
                 ? 'Measuring…'
                 : measured
                   ? 'Measure again'
-                  : 'Measure this device'}
+                  : 'Measure speed'}
             </button>
           </div>
+
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="device-stats">
+            {tiles(device).map((tile) => (
+              <div key={tile.label} className="card flex items-center gap-3 px-3 py-2.5">
+                <span
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-800/80 ${tile.tone === 'warn' ? 'text-amber-300' : 'text-sky-300'}`}
+                  aria-hidden="true"
+                >
+                  <PropertyGlyph icon={tile.icon} className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <dt className="section-label">{tile.label}</dt>
+                  <dd className="truncate text-sm text-slate-100" title={tile.value}>
+                    {tile.value}
+                  </dd>
+                </div>
+              </div>
+            ))}
+          </dl>
+
           {measuring === 'failed' && (
             <p className="text-sm text-rose-300" role="alert">
               The measurement could not run in this browser.
             </p>
           )}
-          {measured && (
-            <p className="text-xs text-slate-500" data-testid="measured">
-              Measured:{' '}
-              {measured.videoFps !== null
-                ? `${measured.videoCodec} ${measured.videoHardware ? 'hardware' : 'software'} encode at ${Math.round(measured.videoFps)} fps (${measured.videoFrame.width}×${measured.videoFrame.height})`
-                : 'no WebCodecs video encoder'}
-              {measured.webpMegapixelsPerSecond !== null
-                ? ` · WebP encode at ${measured.webpMegapixelsPerSecond.toFixed(1)} megapixels/s`
-                : ' · WebP encoder unavailable'}
-            </p>
-          )}
 
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="card divide-y divide-slate-800/80 px-4">
             {readings.map((item) => (
               <li
                 key={item.id}
-                className="card flex gap-3 p-3.5"
+                className="flex items-start gap-3 py-2.5 text-sm"
                 data-testid={`implication-${item.id}`}
               >
                 <span
-                  className={`mt-1.5 size-2 shrink-0 rounded-full ${TONE[item.tone]}`}
+                  className={`mt-2 size-1.5 shrink-0 rounded-full ${TONE[item.tone]}`}
                   aria-hidden="true"
                 />
-                <div className="flex flex-col gap-1">
-                  <p className="text-sm font-medium text-white">{item.title}</p>
-                  <p className="text-xs leading-relaxed text-slate-400">{item.text}</p>
-                </div>
+                <PropertyGlyph icon={item.icon} className="mt-0.5 size-4 shrink-0 text-slate-400" />
+                <p className="min-w-0">
+                  <span className="font-medium text-slate-100">{item.headline}</span>
+                  {item.detail && <span className="text-slate-500"> · {item.detail}</span>}
+                </p>
               </li>
             ))}
+            {!measured && (
+              <li className="flex items-start gap-3 py-2.5 text-sm text-slate-500">
+                <span
+                  className="mt-2 size-1.5 shrink-0 rounded-full bg-slate-700"
+                  aria-hidden="true"
+                />
+                <PropertyGlyph icon="video" className="mt-0.5 size-4 shrink-0 text-slate-600" />
+                <p>Measure speed to add encode timings for video and photos.</p>
+              </li>
+            )}
           </ul>
         </section>
       )}

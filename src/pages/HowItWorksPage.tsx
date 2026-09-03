@@ -2,24 +2,12 @@ import type { ReactNode } from 'react';
 import { FormatExplorer } from '../components/FormatExplorer';
 import { PropertyGlyph, type GlyphName } from '../components/icons';
 
-function Section({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <h3 className="text-xl font-semibold tracking-tight text-white">{title}</h3>
-        {lead && <p className="max-w-2xl text-sm text-slate-400">{lead}</p>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** Key phrase inside body copy. */
+/** Key phrase inside a line. */
 function Key({ children }: { children: ReactNode }) {
   return <strong className="font-semibold text-slate-100">{children}</strong>;
 }
 
-function IconBadge({ icon, tone }: { icon: GlyphName; tone: string }) {
+function IconBadge({ icon, tone = 'text-sky-300' }: { icon: GlyphName; tone?: string }) {
   return (
     <span
       className={`flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-800/80 ${tone}`}
@@ -30,27 +18,65 @@ function IconBadge({ icon, tone }: { icon: GlyphName; tone: string }) {
   );
 }
 
-function Pillar({
-  icon,
-  tone,
-  title,
-  children,
-}: {
-  icon: GlyphName;
-  tone: string;
-  title: string;
-  children: ReactNode;
-}) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="card flex flex-col gap-3 p-4">
-      <IconBadge icon={icon} tone={tone} />
-      <div className="flex flex-col gap-1.5">
-        <p className="font-medium text-white">{title}</p>
-        <p className="text-sm leading-relaxed text-slate-400">{children}</p>
-      </div>
-    </div>
+    <section className="flex flex-col gap-3">
+      <h3 className="text-xl font-semibold tracking-tight text-white">{title}</h3>
+      {children}
+    </section>
   );
 }
+
+function Bullets({ items }: { items: Array<{ icon: GlyphName; text: ReactNode }> }) {
+  return (
+    <ul className="grid gap-2 sm:grid-cols-2">
+      {items.map((item, index) => (
+        <li key={index} className="flex items-start gap-3 text-sm text-slate-400">
+          <span
+            className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-slate-800/80 text-sky-300"
+            aria-hidden="true"
+          >
+            <PropertyGlyph icon={item.icon} className="size-4" />
+          </span>
+          <span className="leading-relaxed">{item.text}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const PILLARS: Array<{ icon: GlyphName; tone: string; title: string; text: ReactNode }> = [
+  {
+    icon: 'shield',
+    tone: 'text-emerald-300',
+    title: 'Nothing leaves your device',
+    text: (
+      <>
+        The page can only talk to <Key>its own origin</Key>. Watch the Network tab.
+      </>
+    ),
+  },
+  {
+    icon: 'offline',
+    tone: 'text-sky-300',
+    title: 'Works offline',
+    text: (
+      <>
+        Shell and used codecs stay <Key>cached</Key>; installs as an app.
+      </>
+    ),
+  },
+  {
+    icon: 'code',
+    tone: 'text-violet-300',
+    title: 'Free software',
+    text: (
+      <>
+        <Key>AGPL-3.0</Key>, on mediabunny, jSquash, libheif, LAME and ffmpeg.wasm.
+      </>
+    ),
+  },
+];
 
 const STEPS: Array<{ icon: GlyphName; title: string; text: ReactNode }> = [
   {
@@ -58,8 +84,7 @@ const STEPS: Array<{ icon: GlyphName; title: string; text: ReactNode }> = [
     title: 'Identified by its bytes',
     text: (
       <>
-        Not by its name. A PNG called <code>photo.jpg</code> is treated as a <Key>PNG</Key>, and the
-        card says so.
+        A PNG named <code>.jpg</code> is still a <Key>PNG</Key>.
       </>
     ),
   },
@@ -68,9 +93,7 @@ const STEPS: Array<{ icon: GlyphName; title: string; text: ReactNode }> = [
     title: 'Planned',
     text: (
       <>
-        The lightest engine wins: a <Key>lossless stream copy</Key> when the target container allows
-        it, then the <Key>browser's own decoders and encoders</Key>, then small{' '}
-        <Key>WebAssembly codecs</Key>, and only as a last resort a full <Key>ffmpeg</Key> build.
+        <Key>Stream copy</Key> → browser codecs → WebAssembly → ffmpeg last.
       </>
     ),
   },
@@ -79,9 +102,7 @@ const STEPS: Array<{ icon: GlyphName; title: string; text: ReactNode }> = [
     title: 'Converted in a worker',
     text: (
       <>
-        The page <Key>stays responsive</Key> and shows which phase the job is in. Codec modules
-        download the first time they are needed and <Key>stay cached</Key>, so the app keeps working
-        offline.
+        The page stays responsive; codecs load once and <Key>stay cached</Key>.
       </>
     ),
   },
@@ -90,51 +111,82 @@ const STEPS: Array<{ icon: GlyphName; title: string; text: ReactNode }> = [
     title: 'Handed back',
     text: (
       <>
-        The result is a <Key>download in this tab</Key>. Nothing is stored anywhere, and{' '}
-        <Key>nothing was ever sent</Key>.
+        A download in this tab. <Key>Nothing stored, nothing sent.</Key>
       </>
     ),
   },
 ];
 
-const METADATA_RULES: Array<{ icon: GlyphName; title: string; text: ReactNode }> = [
+const FORMAT_NOTES: Array<{ icon: GlyphName; text: ReactNode }> = [
   {
-    icon: 'camera',
-    title: 'Camera and date info is stripped by default',
+    icon: 'bolt',
     text: (
       <>
-        Keep it per file with a switch; the <Key>orientation tag is reset</Key> because the pixels
-        are turned upright first.
+        AVI, WMV, FLV, MPEG, 3GP, OGV, WMA and OGG Vorbis use the <Key>ffmpeg fallback</Key>: 32 MB,
+        fetched once.
+      </>
+    ),
+  },
+  {
+    icon: 'animation',
+    text: (
+      <>
+        Animated GIF and WebP: <Key>first frame only</Key>. No raster to SVG, no documents.
+      </>
+    ),
+  },
+];
+
+const DEFAULTS: Array<{ icon: GlyphName; text: ReactNode }> = [
+  {
+    icon: 'camera',
+    text: (
+      <>
+        <Key>EXIF stripped</Key> by default; keep it per file with a switch.
       </>
     ),
   },
   {
     icon: 'location',
-    title: 'Location never travels unless you say so',
     text: (
       <>
-        GPS is removed <Key>even when you keep the rest</Key> of the EXIF; keeping it is a second,
-        explicit switch.
+        <Key>GPS never travels</Key> unless you switch it on.
       </>
     ),
   },
   {
     icon: 'palette',
-    title: 'Colour profiles are kept when the pixels still match them',
     text: (
       <>
-        Wide-gamut photos <Key>keep their colours</Key> in JPEG, PNG and WebP; elsewhere the image
-        is converted to sRGB.
+        <Key>Colour profiles kept</Key> where the pixels still match them.
       </>
     ),
   },
   {
     icon: 'tag',
-    title: 'Audio keeps its tags and album art',
     text: (
       <>
-        Title, artist and cover <Key>travel by default</Key>; strip them per file or for everything
-        at once.
+        <Key>Audio tags and album art kept</Key> by default.
+      </>
+    ),
+  },
+];
+
+const LIMITS: Array<{ icon: GlyphName; text: ReactNode }> = [
+  {
+    icon: 'memory',
+    text: (
+      <>
+        Memory is the limit; oversized images are <Key>refused with a reason</Key>.
+      </>
+    ),
+  },
+  {
+    icon: 'storage',
+    text: (
+      <>
+        The ffmpeg fallback <Key>warns at 200 MB and refuses at 500 MB</Key>; everything else
+        streams.
       </>
     ),
   },
@@ -143,38 +195,33 @@ const METADATA_RULES: Array<{ icon: GlyphName; title: string; text: ReactNode }>
 export function HowItWorksPage() {
   return (
     <article className="prose-block flex flex-col gap-10 text-slate-300">
-      <header className="flex flex-col gap-3">
+      <header className="flex flex-col gap-2">
         <h2 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
           How it works
         </h2>
-        <p className="max-w-2xl text-lg text-pretty text-slate-300">
-          Convert turns images, audio and video into other formats <Key>inside your browser</Key>.
-          There is no upload step, because there is no server that could receive one.
+        <p className="text-lg text-slate-300">
+          Files convert <Key>inside your browser</Key>. No upload, no server.
         </p>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Pillar icon="shield" tone="text-emerald-300" title="Nothing leaves your device">
-          The page is served with a Content Security Policy whose <code>connect-src</code> is{' '}
-          <Key>this origin only</Key>. Open the Network tab while converting: the app fetches its
-          own code and <Key>nothing else</Key>. No analytics, no error reporting.
-        </Pillar>
-        <Pillar icon="offline" tone="text-sky-300" title="Works offline">
-          After the first visit the app shell and every codec you have used are <Key>cached</Key>,
-          so it <Key>installs as an app</Key> and converts with no connection at all.
-        </Pillar>
-        <Pillar icon="code" tone="text-violet-300" title="Free software">
-          <Key>AGPL-3.0</Key>, built on mediabunny, jSquash, libheif, LAME and ffmpeg.wasm. The
-          capabilities page in the header shows what this browser can do.
-        </Pillar>
-      </div>
+      <ul className="grid gap-3 sm:grid-cols-3">
+        {PILLARS.map((pillar) => (
+          <li key={pillar.title} className="card flex flex-col gap-3 p-4">
+            <IconBadge icon={pillar.icon} tone={pillar.tone} />
+            <div className="flex flex-col gap-1">
+              <p className="font-medium text-white">{pillar.title}</p>
+              <p className="text-sm leading-relaxed text-slate-400">{pillar.text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
 
       <Section title="What happens to a file">
         <ol className="grid gap-3 sm:grid-cols-2">
           {STEPS.map((step, index) => (
             <li key={step.title} className="card flex gap-3 p-4">
-              <IconBadge icon={step.icon} tone="text-sky-300" />
-              <div className="flex flex-col gap-1">
+              <IconBadge icon={step.icon} />
+              <div className="flex flex-col gap-0.5">
                 <p className="section-label">Step {index + 1}</p>
                 <p className="font-medium text-white">{step.title}</p>
                 <p className="text-sm leading-relaxed text-slate-400">{step.text}</p>
@@ -184,46 +231,17 @@ export function HowItWorksPage() {
         </ol>
       </Section>
 
-      <Section
-        title="Formats"
-        lead="Every format the app reads or writes. Pick one to see what it can become and which engine does the work."
-      >
+      <Section title="Formats">
         <FormatExplorer />
-        <p className="text-sm text-slate-400">
-          Legacy containers (AVI, WMV, FLV, MPEG, 3GP, OGV, WMA) and OGG Vorbis output go through
-          the ffmpeg fallback, which downloads its 32 MB engine the first time it is needed and
-          keeps it for next time. Animated GIF and WebP convert their first frame only; raster to
-          SVG, documents and archives are not on offer.
-        </p>
+        <Bullets items={FORMAT_NOTES} />
       </Section>
 
-      <Section
-        title="Metadata, by default"
-        lead="Each file's options drawer shows what it contains and what the result will keep, property by property. These are the defaults."
-      >
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {METADATA_RULES.map((rule) => (
-            <li key={rule.title} className="flex gap-3">
-              <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-800/80 text-sky-300">
-                <PropertyGlyph icon={rule.icon} className="size-4" />
-              </span>
-              <div className="flex flex-col gap-0.5">
-                <p className="text-sm font-medium text-white">{rule.title}</p>
-                <p className="text-sm leading-relaxed text-slate-400">{rule.text}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+      <Section title="Metadata defaults">
+        <Bullets items={DEFAULTS} />
       </Section>
 
       <Section title="Limits">
-        <p className="max-w-2xl text-sm leading-relaxed text-slate-400">
-          Your device's memory is the limit. Very large images are{' '}
-          <Key>refused with an explanation</Key> instead of crashing the tab, and phones have far
-          less headroom than laptops. The ffmpeg fallback keeps the whole file in memory, so it
-          refuses anything above <Key>500 MB</Key> and warns above 200 MB. If something cannot be
-          converted here, the app says so rather than sending it anywhere.
-        </p>
+        <Bullets items={LIMITS} />
       </Section>
     </article>
   );
