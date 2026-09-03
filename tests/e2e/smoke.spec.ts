@@ -4,9 +4,10 @@ import { fileURLToPath } from 'node:url';
 const fixture = (relative: string) =>
   fileURLToPath(new URL(`../../fixtures/${relative}`, import.meta.url));
 
-test('is cross-origin isolated and shows the trust line', async ({ page }) => {
+test('is cross-origin isolated and credits its developer', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByTestId('trust-banner')).toContainText('Nothing leaves your device');
+  await expect(page.getByTestId('footer-credit')).toContainText('Developed by Brandon Robertiello');
+  await expect(page.getByTestId('drop-zone-privacy')).toContainText('never leave this device');
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 });
 

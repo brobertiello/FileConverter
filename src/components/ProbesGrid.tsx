@@ -104,7 +104,7 @@ export function ProbesGrid({
           >
             {/* As tall as a pill (22 px), so the label centres on the first row of chips. */}
             <span className="section-label inline-flex h-[1.375rem] items-center gap-1.5 leading-none">
-              <PropertyGlyph icon={group.icon} className="size-3.5 text-slate-500" />
+              <PropertyGlyph icon={group.icon} className="size-3.5" toned />
               {group.title}
             </span>
             <div className="flex flex-wrap gap-x-1.5 gap-y-2">

@@ -49,7 +49,7 @@ test('serves a manifest, installs a service worker, and keeps working with the n
   // service worker sees them, so a blanket abort proves nothing about the cache.)
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByTestId('trust-banner')).toContainText('Nothing leaves your device');
+  await expect(page.getByTestId('footer-credit')).toContainText('Developed by');
   expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
 

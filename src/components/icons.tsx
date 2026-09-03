@@ -225,17 +225,60 @@ const PATHS: Record<GlyphName, React.ReactNode> = {
   ),
 };
 
+/**
+ * One colour per meaning, the same everywhere a glyph appears: pictures are sky, sound and
+ * experiments violet, moving pictures rose, trust and privacy emerald, the machine amber.
+ * Property rows in the drawer colour their glyphs by state instead, on purpose.
+ */
+const GLYPH_TONE: Record<GlyphName, string> = {
+  image: 'text-sky-300',
+  thumbnail: 'text-sky-300',
+  frames: 'text-sky-300',
+  camera: 'text-sky-300',
+  palette: 'text-sky-300',
+  alpha: 'text-sky-300',
+  animation: 'text-sky-300',
+  rotate: 'text-sky-300',
+  clipboard: 'text-sky-300',
+  audio: 'text-violet-300',
+  waveform: 'text-violet-300',
+  artwork: 'text-violet-300',
+  tag: 'text-violet-300',
+  flask: 'text-violet-300',
+  video: 'text-rose-300',
+  subtitles: 'text-rose-300',
+  shield: 'text-emerald-300',
+  location: 'text-emerald-300',
+  fingerprint: 'text-emerald-300',
+  download: 'text-emerald-300',
+  offline: 'text-emerald-300',
+  cpu: 'text-amber-300',
+  memory: 'text-amber-300',
+  gpu: 'text-amber-300',
+  storage: 'text-amber-300',
+  network: 'text-amber-300',
+  bolt: 'text-amber-300',
+  code: 'text-amber-300',
+  route: 'text-amber-300',
+  desktop: 'text-amber-300',
+  phone: 'text-amber-300',
+  eye: 'text-slate-400',
+};
+
 export function PropertyGlyph({
   icon,
   className = 'size-5',
+  toned = false,
 }: {
   icon: GlyphName;
   className?: string;
+  /** Colour the glyph by its meaning (see `GLYPH_TONE`) instead of inheriting the text colour. */
+  toned?: boolean;
 }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className={className}
+      className={toned ? `${className} ${GLYPH_TONE[icon]}` : className}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.7"

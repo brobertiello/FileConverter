@@ -136,7 +136,7 @@ nginx configs in `deploy/nginx/` proxy both names, and the workflow builds, push
 4. GitHub → Settings → Secrets and variables → Actions: secrets `DEPLOY_HOST`, `DEPLOY_USER`,
    `DEPLOY_SSH_KEY`; variable `DEPLOY_ENABLED=true`.
 5. `git push origin main:staging` and watch the run: build → deploy → the header smoke check.
-6. In a browser: the trust pill says "multithreaded", the capabilities page reports cross-origin
+6. In a browser: the Capabilities modal's WebAssembly tile says "Multithreaded" and it reports cross-origin
    isolation, a HEIC converts, and after one visit the site loads with the network off.
 7. Merge to `main` (or push) for production.
 

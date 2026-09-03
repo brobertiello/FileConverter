@@ -34,15 +34,23 @@ export function ConvertPage() {
           Images, audio and video, converted by your own browser. Nothing leaves your device.
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <Link to="/how-it-works" className="btn-outline" data-testid="open-how-it-works">
-            <PropertyGlyph icon="route" className="size-4 text-sky-300" />
+          <Link
+            to="/how-it-works"
+            className="btn-outline max-sm:px-2"
+            data-testid="open-how-it-works"
+          >
+            <PropertyGlyph icon="route" className="size-4" toned />
             How it works
           </Link>
-          <Link to="/capabilities" className="btn-outline" data-testid="open-capabilities">
-            <PropertyGlyph icon="cpu" className="size-4 text-sky-300" />
+          <Link
+            to="/capabilities"
+            className="btn-outline max-sm:px-2"
+            data-testid="open-capabilities"
+          >
+            <PropertyGlyph icon="cpu" className="size-4" toned />
             Capabilities
           </Link>
-          <ExperimentalSwitch className="ml-1 sm:ml-auto" />
+          <ExperimentalSwitch className="ml-auto" />
         </div>
       </section>
       <div className="flex flex-1 flex-col justify-center gap-8" data-testid="work-area">

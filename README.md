@@ -81,7 +81,7 @@ npm run dev
 src/
   app/            React shell and routes
   pages/          Convert, How it works, Capabilities
-  components/     DropZone, JobList, JobCard, OptionsDrawer, PrivacySwitch, TrustBanner
+  components/     DropZone, JobList, JobCard, OptionsDrawer, PrivacySwitch, InfoTip
   core/
     detect.ts     magic-byte detection (+ SVG sniff, extension fallback)
     formats.ts    canonical format table and MIME normalisation

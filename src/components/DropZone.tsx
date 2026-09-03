@@ -131,14 +131,18 @@ export function DropZone() {
         </svg>
       </span>
       <span className="flex flex-col gap-1">
-        <span className="text-base font-medium">Drop files here</span>
+        {/* Phones have no drag: the copy says tap, and skips "click to browse". */}
+        <span className="text-base font-medium">
+          <span className="sm:hidden">Tap to choose files</span>
+          <span className="hidden sm:inline">Drop files here</span>
+        </span>
         <span className="text-sm text-slate-400">
-          or click to browse, or paste from your{' '}
-          <span className="inline-flex items-center gap-1 whitespace-nowrap align-middle">
-            clipboard
+          <span className="hidden sm:inline">or click to browse, </span>or paste from your{' '}
+          <span className="whitespace-nowrap">
+            clipboard{' '}
             <button
               type="button"
-              className="btn-icon size-7 text-slate-400 hover:text-sky-300"
+              className="btn-icon -mt-0.5 inline-flex size-7 align-middle text-slate-400 hover:text-sky-300"
               aria-label="Paste from your clipboard"
               title="Paste from your clipboard"
               data-testid="paste-button"
@@ -157,7 +161,8 @@ export function DropZone() {
         className="absolute inset-x-4 bottom-3 text-xs text-slate-500"
         data-testid="drop-zone-privacy"
       >
-        Your files never leave this device. Nothing is uploaded, to us or to anyone else.
+        Your files never leave this device.
+        <br className="sm:hidden" /> Nothing is uploaded, to us or to anyone else.
       </span>
       <input
         ref={inputRef}

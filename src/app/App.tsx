@@ -1,8 +1,8 @@
 import { MotionConfig } from 'motion/react';
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { FormatMap } from '../components/FormatMap';
 import { Modal } from '../components/Modal';
-import { TrustBanner } from '../components/TrustBanner';
 import { CapabilitiesPage } from '../pages/CapabilitiesPage';
 import { ConvertPage } from '../pages/ConvertPage';
 import { HowItWorksPage } from '../pages/HowItWorksPage';
@@ -11,6 +11,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/': 'Convert — in-browser file converter',
   '/how-it-works': 'How it works — Convert',
   '/capabilities': 'Capabilities — Convert',
+  '/formats': 'Formats — Convert',
 };
 
 function usePageTitle() {
@@ -49,8 +50,16 @@ export function App() {
         </main>
 
         <footer className="border-t border-slate-800/80">
-          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 text-xs text-slate-500 sm:px-6">
-            <TrustBanner />
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 text-xs text-slate-500 sm:px-6">
+            <p data-testid="footer-credit">
+              Developed by{' '}
+              <a
+                href="https://brobertiello.com"
+                className="font-medium text-slate-300 transition hover:text-white"
+              >
+                Brandon Robertiello
+              </a>
+            </p>
             <p>Free software · AGPL-3.0 · v{__APP_VERSION__}</p>
           </div>
         </footer>
@@ -58,7 +67,12 @@ export function App() {
         <Modal
           open={pathname === '/how-it-works'}
           title="How it works"
-          lead="Files convert inside your browser. No upload, no server."
+          lead={
+            <>
+              Files convert inside your browser.
+              <br className="sm:hidden" /> No upload, no server.
+            </>
+          }
           onClose={close}
           testId="modal-how-it-works"
         >
@@ -67,11 +81,25 @@ export function App() {
         <Modal
           open={pathname === '/capabilities'}
           title="Capabilities"
-          lead="Probed live, in this tab and in a worker. Nothing leaves the page."
+          lead={
+            <>
+              Probed live, in this tab and in a worker.
+              <br className="sm:hidden" /> Nothing leaves the page.
+            </>
+          }
           onClose={close}
           testId="modal-capabilities"
         >
           <CapabilitiesPage />
+        </Modal>
+        <Modal
+          open={pathname === '/formats'}
+          title="Formats"
+          lead="Every format this page reads or writes."
+          onClose={close}
+          testId="modal-formats"
+        >
+          <FormatMap />
         </Modal>
       </div>
     </MotionConfig>

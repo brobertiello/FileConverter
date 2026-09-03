@@ -8,6 +8,7 @@ import type { ConvertPhase, MimeType } from '../core/types';
 import { useJobs, type Job, type JobStatus } from '../store/jobs';
 import { AutoHeight } from './AutoHeight';
 import { HELP } from './help';
+import { PropertyGlyph } from './icons';
 import { InfoTip } from './InfoTip';
 import { OptionsDrawer } from './OptionsDrawer';
 import { formatSeconds, summarizeOptions } from './optionsSummary';
@@ -67,44 +68,9 @@ function FileGlyph({ mime }: { mime: MimeType | null | undefined }) {
       className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-800/80 text-slate-300"
       aria-hidden="true"
     >
-      {category === 'image' && (
-        <svg
-          viewBox="0 0 24 24"
-          className={common}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-        >
-          <rect x="3" y="5" width="18" height="14" rx="2" />
-          <circle cx="9" cy="10" r="1.5" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="m21 16-5-5-8 8" />
-        </svg>
-      )}
-      {category === 'audio' && (
-        <svg
-          viewBox="0 0 24 24"
-          className={common}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 18V6l11-2v12" />
-          <circle cx="6" cy="18" r="3" />
-          <circle cx="17" cy="16" r="3" />
-        </svg>
-      )}
-      {category === 'video' && (
-        <svg
-          viewBox="0 0 24 24"
-          className={common}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-        >
-          <rect x="3" y="6" width="13" height="12" rx="2" />
-          <path strokeLinecap="round" strokeLinejoin="round" d="m16 10 5-3v10l-5-3" />
-        </svg>
-      )}
+      {category === 'image' && <PropertyGlyph icon="image" className={common} toned />}
+      {category === 'audio' && <PropertyGlyph icon="audio" className={common} toned />}
+      {category === 'video' && <PropertyGlyph icon="video" className={common} toned />}
       {!category && (
         <svg
           viewBox="0 0 24 24"

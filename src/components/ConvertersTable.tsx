@@ -78,10 +78,10 @@ function ConverterCard({ manifest: m }: { manifest: HandlerManifest }) {
       onBlur={popover.hide}
     >
       <span
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-800/80 text-sky-300"
+        className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-800/80"
         aria-hidden="true"
       >
-        <PropertyGlyph icon={ICONS[m.id] ?? 'route'} className="size-4" />
+        <PropertyGlyph icon={ICONS[m.id] ?? 'route'} className="size-4" toned />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
@@ -134,7 +134,7 @@ export function ConvertersTable() {
         return (
           <section key={column.category} className="flex flex-col gap-2">
             <p className="section-label inline-flex items-center gap-1.5">
-              <PropertyGlyph icon={column.icon} className="size-3.5 text-slate-500" />
+              <PropertyGlyph icon={column.icon} className="size-3.5" toned />
               {column.title}
               <span className="font-normal text-slate-600">{handlers.length}</span>
             </p>

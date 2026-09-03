@@ -106,7 +106,7 @@ export function JobList() {
                     onClick={() => void createSequence(sequenceable.map((job) => job.id))}
                     className="btn-outline"
                   >
-                    <PropertyGlyph icon="flask" className="size-4 text-violet-300" />
+                    <PropertyGlyph icon="flask" className="size-4" toned />
                     Combine {sequenceable.length} images into a video
                   </button>
                   <InfoTip text={HELP.combineImages} label="What combining does" />

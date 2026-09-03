@@ -64,7 +64,7 @@ function Reading({ item, animated = false }: { item: Implication; animated?: boo
         className={`mt-2 size-1.5 shrink-0 rounded-full ${TONE[item.tone]}`}
         aria-hidden="true"
       />
-      <PropertyGlyph icon={item.icon} className="mt-0.5 size-4 shrink-0 text-slate-400" />
+      <PropertyGlyph icon={item.icon} className="mt-0.5 size-4 shrink-0" toned />
       <p className="min-w-0">
         <span className="font-medium text-slate-100">{item.headline}</span>
         {item.detail && <span className="text-slate-500"> · {item.detail}</span>}
@@ -165,10 +165,14 @@ export function CapabilitiesPage() {
         {tiles(device).map((tile) => (
           <div key={tile.label} className="card flex items-center gap-3 px-3 py-2.5">
             <span
-              className={`flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-800/80 ${tile.tone === 'warn' ? 'text-amber-300' : 'text-sky-300'}`}
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-slate-800/80"
               aria-hidden="true"
             >
-              <PropertyGlyph icon={tile.icon} className="size-5" />
+              <PropertyGlyph
+                icon={tile.icon}
+                className={tile.tone === 'warn' ? 'size-5 text-rose-300' : 'size-5'}
+                toned={tile.tone !== 'warn'}
+              />
             </span>
             <div className="min-w-0">
               <dt className="section-label">{tile.label}</dt>

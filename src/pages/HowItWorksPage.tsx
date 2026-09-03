@@ -8,13 +8,13 @@ function Key({ children }: { children: ReactNode }) {
   return <strong className="font-semibold text-slate-100">{children}</strong>;
 }
 
-function IconBadge({ icon, tone = 'text-sky-300' }: { icon: GlyphName; tone?: string }) {
+function IconBadge({ icon }: { icon: GlyphName }) {
   return (
     <span
-      className={`flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-800/80 ${tone}`}
+      className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-slate-800/80"
       aria-hidden="true"
     >
-      <PropertyGlyph icon={icon} className="size-5" />
+      <PropertyGlyph icon={icon} className="size-5" toned />
     </span>
   );
 }
@@ -34,10 +34,10 @@ function Bullets({ items }: { items: Array<{ icon: GlyphName; text: ReactNode }>
       {items.map((item, index) => (
         <li key={index} className="flex items-start gap-3 text-sm text-slate-400">
           <span
-            className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-slate-800/80 text-sky-300"
+            className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-slate-800/80"
             aria-hidden="true"
           >
-            <PropertyGlyph icon={item.icon} className="size-4" />
+            <PropertyGlyph icon={item.icon} className="size-4" toned />
           </span>
           <span className="leading-relaxed">{item.text}</span>
         </li>
@@ -46,10 +46,9 @@ function Bullets({ items }: { items: Array<{ icon: GlyphName; text: ReactNode }>
   );
 }
 
-const PILLARS: Array<{ icon: GlyphName; tone: string; title: string; text: ReactNode }> = [
+const PILLARS: Array<{ icon: GlyphName; title: string; text: ReactNode }> = [
   {
     icon: 'shield',
-    tone: 'text-emerald-300',
     title: 'Nothing leaves your device',
     text: (
       <>
@@ -59,7 +58,6 @@ const PILLARS: Array<{ icon: GlyphName; tone: string; title: string; text: React
   },
   {
     icon: 'offline',
-    tone: 'text-sky-300',
     title: 'Works offline',
     text: (
       <>
@@ -69,7 +67,6 @@ const PILLARS: Array<{ icon: GlyphName; tone: string; title: string; text: React
   },
   {
     icon: 'code',
-    tone: 'text-violet-300',
     title: 'Free software',
     text: (
       <>
@@ -217,7 +214,7 @@ export function HowItWorksPage() {
       <ul className="grid gap-3 sm:grid-cols-3">
         {PILLARS.map((pillar) => (
           <li key={pillar.title} className="card flex gap-3 p-4 sm:flex-col">
-            <IconBadge icon={pillar.icon} tone={pillar.tone} />
+            <IconBadge icon={pillar.icon} />
             <div className="flex flex-col gap-1">
               <p className="font-medium text-white">{pillar.title}</p>
               <p className="text-sm leading-relaxed text-slate-400">{pillar.text}</p>

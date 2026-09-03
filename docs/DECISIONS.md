@@ -459,3 +459,27 @@ glued to its word, the format-map header keeps its info icon on the same row whi
 wraps, the "Formats & defaults" tab shortens to "Formats" so the strip stays one line tall, the
 overview cards put the icon beside the title instead of above it, the device tiles use a smaller
 value size so single words are not truncated, and the drop zone's top padding shrinks.
+
+## D50 — Phone-specific copy and breaks, a Formats modal on phones, one colour per glyph
+
+A few more phone decisions (2026-09-03). Short lines that wrap once are broken at their
+punctuation with a `sm:hidden` line break (the drop zone's privacy line, the modal leads);
+the hero subtitle is left to wrap naturally, since three short lines read worse than one wrap.
+On phones the drop zone says "Tap to choose files" and drops "click to browse", because there is
+no drag to speak of. The experimental switch sits on the buttons row without its word (the
+"i" explains it) and the two buttons lose padding below the `sm` breakpoint so the row stays one
+line from 360 px up.
+
+The Formats section is a modal on phones: the same header at the bottom of the page navigates
+to `/formats` instead of unfolding, because a wall of chips below the fold reads badly on a
+small screen. The map itself is one component (`FormatMap`) rendered inline on wide screens
+and inside the modal on phones; `useIsPhone` decides at render time, so resizing across the
+breakpoint switches behaviour without a reload.
+
+Glyphs carry one colour per meaning everywhere (`GLYPH_TONE` in `icons.tsx`, applied with the
+`toned` prop): pictures sky, sound and experiments violet, moving pictures rose, trust and
+privacy emerald, the machine amber. The properties table keeps colouring its glyphs by state
+(present, kept, changed, removed), since there the colour is information, not decoration.
+
+The footer credits the developer instead of repeating the privacy line, which the hero, the
+drop zone and both modals already state.

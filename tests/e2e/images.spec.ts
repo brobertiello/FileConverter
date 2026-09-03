@@ -338,6 +338,27 @@ test.describe('pages', () => {
     await expect(page.getByRole('tooltip')).toBeVisible();
   });
 
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 800 } });
+
+    test('the Formats header opens the map as a modal instead of unfolding it', async ({
+      page,
+    }) => {
+      await page.goto('/');
+      await expect(page.getByTestId('format-explorer')).toContainText('tap to see');
+      await expect(page.getByTestId('formats-map')).toHaveCount(0);
+      await page.getByTestId('formats-toggle').click();
+      const modal = page.getByTestId('modal-formats');
+      await expect(modal).toBeVisible();
+      await expect(page).toHaveURL(/[/]formats$/);
+      await modal.locator('[data-testid="format-chip"][data-mime="image/png"]').click();
+      await expect(modal).toContainText('PNG can become');
+      await modal.getByTestId('modal-close').click();
+      await expect(modal).toBeHidden();
+      await expect(page).toHaveURL(/[/]$/);
+    });
+  });
+
   test('the paste button reads the clipboard and explains when there is no media on it', async ({
     page,
     context,
