@@ -40,6 +40,39 @@ const TONE: Record<Implication['tone'], string> = {
   warn: 'bg-amber-400',
 };
 
+/** The readings that come from the speed measurement rather than from what the browser reports. */
+const SPEED_IDS: ReadonlySet<string> = new Set(['video', 'image']);
+
+function Reading({ item, animated = false }: { item: Implication; animated?: boolean }) {
+  const Row = animated ? motion.li : 'li';
+  const motionProps = animated
+    ? {
+        layout: 'position' as const,
+        initial: { opacity: 0, y: 6 },
+        animate: { opacity: 1, y: 0 },
+        exit: { opacity: 0 },
+        transition: { duration: 0.2, ease: 'easeOut' as const },
+      }
+    : {};
+  return (
+    <Row
+      {...motionProps}
+      className="flex items-start gap-3 py-2.5 text-sm"
+      data-testid={`implication-${item.id}`}
+    >
+      <span
+        className={`mt-2 size-1.5 shrink-0 rounded-full ${TONE[item.tone]}`}
+        aria-hidden="true"
+      />
+      <PropertyGlyph icon={item.icon} className="mt-0.5 size-4 shrink-0 text-slate-400" />
+      <p className="min-w-0">
+        <span className="font-medium text-slate-100">{item.headline}</span>
+        {item.detail && <span className="text-slate-500"> · {item.detail}</span>}
+      </p>
+    </Row>
+  );
+}
+
 interface Tile {
   icon: GlyphName;
   label: string;
@@ -121,23 +154,12 @@ export function CapabilitiesPage() {
       )
     : [];
 
+  const facts = readings.filter((item) => !SPEED_IDS.has(item.id));
+  const speed = readings.filter((item) => SPEED_IDS.has(item.id));
+
   const deviceTab = device ? (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-sm text-slate-400">
-          Only what changes a conversion.
-          <InfoTip text={HELP.measure} label="What measuring does" testId="info-measure" />
-        </p>
-        <button
-          type="button"
-          className="btn-outline"
-          data-testid="measure-button"
-          onClick={() => void measure()}
-          disabled={measuring === 'running'}
-        >
-          {measuring === 'running' ? 'Measuring…' : measured ? 'Measure again' : 'Measure speed'}
-        </button>
-      </div>
+      <p className="text-sm text-slate-400">Only what changes a conversion.</p>
 
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="device-stats">
         {tiles(device).map((tile) => (
@@ -158,54 +180,66 @@ export function CapabilitiesPage() {
         ))}
       </dl>
 
-      {measuring === 'failed' && (
-        <p className="text-sm text-rose-300" role="alert">
-          The measurement could not run in this browser.
-        </p>
-      )}
-
-      <ul className="card divide-y divide-slate-800/80 px-4">
-        <AnimatePresence initial={false}>
-          {readings.map((item) => (
-            <motion.li
-              key={item.id}
-              layout="position"
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-              className="flex items-start gap-3 py-2.5 text-sm"
-              data-testid={`implication-${item.id}`}
-            >
-              <span
-                className={`mt-2 size-1.5 shrink-0 rounded-full ${TONE[item.tone]}`}
-                aria-hidden="true"
-              />
-              <PropertyGlyph icon={item.icon} className="mt-0.5 size-4 shrink-0 text-slate-400" />
-              <p className="min-w-0">
-                <span className="font-medium text-slate-100">{item.headline}</span>
-                {item.detail && <span className="text-slate-500"> · {item.detail}</span>}
-              </p>
-            </motion.li>
-          ))}
-          {!measured && (
-            <motion.li
-              key="measure-hint"
-              initial={false}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.2 }}
-              className="flex items-start gap-3 overflow-hidden py-2.5 text-sm text-slate-500"
-            >
-              <span
-                className="mt-2 size-1.5 shrink-0 rounded-full bg-slate-700"
-                aria-hidden="true"
-              />
-              <PropertyGlyph icon="video" className="mt-0.5 size-4 shrink-0 text-slate-600" />
-              <p>Measure speed to add encode timings for video and photos.</p>
-            </motion.li>
-          )}
-        </AnimatePresence>
+      <ul className="card divide-y divide-slate-800/80 px-4" data-testid="device-facts">
+        {facts.map((item) => (
+          <Reading key={item.id} item={item} />
+        ))}
       </ul>
+
+      <section className="flex flex-col gap-2 pt-1" data-testid="speed-section" aria-label="Speed">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="section-label flex items-center gap-2">
+            Speed
+            <InfoTip
+              text={HELP.measure}
+              label="What measuring does"
+              testId="info-measure"
+              className="normal-case tracking-normal"
+            />
+          </p>
+          <button
+            type="button"
+            className="btn-outline"
+            data-testid="measure-button"
+            onClick={() => void measure()}
+            disabled={measuring === 'running'}
+          >
+            {measuring === 'running' ? 'Measuring…' : measured ? 'Measure again' : 'Measure speed'}
+          </button>
+        </div>
+        {measuring === 'failed' && (
+          <p className="text-sm text-rose-300" role="alert">
+            The measurement could not run in this browser.
+          </p>
+        )}
+        <ul className="card divide-y divide-slate-800/80 px-4">
+          <AnimatePresence initial={false}>
+            {speed.map((item) => (
+              <Reading key={item.id} item={item} animated />
+            ))}
+            {!measured && (
+              <motion.li
+                key="measure-hint"
+                initial={false}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.2 }}
+                className="flex items-start gap-3 overflow-hidden py-2.5 text-sm text-slate-500"
+              >
+                <span
+                  className="mt-2 size-1.5 shrink-0 rounded-full bg-slate-700"
+                  aria-hidden="true"
+                />
+                <PropertyGlyph icon="video" className="mt-0.5 size-4 shrink-0 text-slate-600" />
+                <p>
+                  {measuring === 'running'
+                    ? 'Measuring: a few seconds of video and one large picture, on this device.'
+                    : 'Measure speed to add encode timings for video and photos.'}
+                </p>
+              </motion.li>
+            )}
+          </AnimatePresence>
+        </ul>
+      </section>
     </div>
   ) : (
     <DeviceSkeleton />

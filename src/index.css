@@ -166,10 +166,11 @@ dialog.modal::backdrop {
   backdrop-filter: blur(4px);
 }
 
+/* Fade and a short slide only: scaling a tall panel reads as it growing to size at the end. */
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;

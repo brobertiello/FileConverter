@@ -433,3 +433,10 @@ bubble is portalled into the nearest `<dialog>` or the body with fixed positioni
 card's clipped height nor a modal's top layer can hide it, and the text is always reachable
 through `aria-describedby`. The texts live in `src/components/help.ts` and are written for the
 person using the page, not for whoever maintains it: no planner, worker or codec-API talk.
+
+Two follow-ups the same day. The modal's open animation no longer scales the panel: on a
+700 px panel a 98 % start is 14 px short, and the last of that growth lands after the fade is
+essentially done, which read as the modal snapping to its full height. It now fades and slides
+10 px. The Capabilities device tab keeps the machine's facts in one card and gives the measured
+encode timings their own "Speed" section, with the Measure button beside them rather than in
+the tab's header.

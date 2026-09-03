@@ -49,7 +49,7 @@ export function ChipsSkeleton() {
           key={row}
           className="flex flex-col gap-1.5 sm:grid sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-x-2"
         >
-          <Bar className="h-3 w-24 sm:mt-1.5" />
+          <Bar className="h-3 w-24 sm:mt-[5px]" />
           <div className="flex flex-wrap gap-x-1.5 gap-y-2">
             {Array.from({ length: count }, (_, i) => (
               <Bar

@@ -102,7 +102,8 @@ export function ProbesGrid({
             key={group.title}
             className="flex flex-col gap-1.5 sm:grid sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-x-2"
           >
-            <span className="section-label inline-flex items-center gap-1.5 sm:pt-1.5">
+            {/* As tall as a pill (22 px), so the label centres on the first row of chips. */}
+            <span className="section-label inline-flex h-[1.375rem] items-center gap-1.5 leading-none">
               <PropertyGlyph icon={group.icon} className="size-3.5 text-slate-500" />
               {group.title}
             </span>
