@@ -130,6 +130,12 @@ core loads. The thresholds still want tuning on real hardware (open question 3).
   `docs/DEPLOYMENT.md`). Brandon runs the droplet steps and flips `DEPLOY_ENABLED`; the first push
   to `staging` then deploys.
 
+## Post-phase-5 UI round (2026-09-03)
+
+Header reduced to Convert and About; About page with the interactive format map (D38); the
+options drawer's metadata select replaced by the properties panel with per-property switches,
+fed by a worker-side probe (D37).
+
 ## Cheap extras (any time)
 
 ZIP/GZIP via `fflate` (already a dependency), JSON/CSV/YAML, SRT ↔ VTT.

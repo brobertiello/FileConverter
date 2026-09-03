@@ -27,6 +27,11 @@ Phases 1 to 3 are complete.
   decline. Files above 500 MB are refused before the core even loads.
 - Batch download as ZIP, a capabilities page, and a "how it works" page.
 
+- **Properties, not settings**: each file is probed when added, and the options drawer shows
+  every property (transparency, EXIF, location, colour profile, tags, album art, tracks…) as it
+  is in the file and as it will be in the result, with a switch wherever there is a choice.
+- **A format map** on the About page: pick a format and everything it can become lights up, with
+  the engine that does the work.
 - **Works offline** after the first visit: a service worker keeps the app shell and every codec
   it has used, so the PWA installs to a phone or desktop and converts with no connection at all.
 

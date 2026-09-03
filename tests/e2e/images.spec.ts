@@ -118,7 +118,7 @@ test.describe('image conversions', () => {
       'portrait-orientation6-p3-gps.jpg',
       'image/png',
       async (card) => {
-        await card.getByTestId('metadata-select').selectOption('keep');
+        await card.getByTestId('keep-metadata').check();
       }
     );
     expect(out.dimensions).toBe('48×64');
@@ -156,7 +156,7 @@ test.describe('image conversions', () => {
       'portrait-orientation6-p3-gps.jpg',
       'image/jpeg',
       async (card) => {
-        await card.getByTestId('metadata-select').selectOption('keep');
+        await card.getByTestId('keep-metadata').check();
         await card.getByTestId('keep-gps').check();
       }
     );
@@ -166,9 +166,9 @@ test.describe('image conversions', () => {
   });
 
   test('the privacy switch overrides a per-file "keep metadata" choice', async ({ page }) => {
-    await page.getByTestId('privacy-switch').check();
     const out = await convert(page, 'pattern-p3-exif.png', 'image/webp', async (card) => {
-      await expect(card.getByTestId('metadata-select')).toBeDisabled();
+      await page.getByTestId('privacy-switch').check();
+      await expect(card.getByTestId('keep-metadata')).toBeDisabled();
     });
     expect(magic(out.bytes, 8, 'WEBP')).toBe(true);
     // No EXIF chunk anywhere in the file.
@@ -309,9 +309,23 @@ test.describe('pages', () => {
     await expect(table.locator('tbody tr').first()).toContainText('yes');
   });
 
-  test('how-it-works page lists the supported formats', async ({ page }) => {
-    await page.goto('/how-it-works');
-    await expect(page.getByRole('heading', { name: 'How this works' })).toBeVisible();
-    await expect(page.getByText('HEIC')).toBeVisible();
+  test('about page explains the app; its format map lights up what a format can become', async ({
+    page,
+  }) => {
+    await page.goto('/about');
+    await expect(page.getByRole('heading', { name: 'About' })).toBeVisible();
+    const chip = (mime: string) =>
+      page.locator('[data-testid="format-chip"][data-mime="' + mime + '"]');
+    await expect(chip('image/heic')).toBeVisible();
+    await chip('image/png').click();
+    await expect(chip('image/png')).toHaveAttribute('data-state', 'source');
+    await expect(chip('image/jpeg')).toHaveAttribute('data-state', 'target');
+    await expect(chip('image/jpeg')).toContainText('wasm');
+    await expect(chip('audio/mpeg')).toHaveAttribute('data-state', 'dimmed');
+    await expect(page.getByTestId('format-explorer')).toContainText('can become');
+    await chip('video/quicktime').click();
+    await expect(chip('video/mp4')).toHaveAttribute('data-state', 'target');
+    await expect(chip('video/mp4')).toContainText('copy');
+    await expect(chip('image/png')).toHaveAttribute('data-state', 'dimmed');
   });
 });

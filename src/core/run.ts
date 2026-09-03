@@ -4,6 +4,7 @@ import { ALL_MANIFESTS } from '../handlers/main';
 import { useJobs, type Job } from '../store/jobs';
 import { detectType } from './detect';
 import { ConversionError, formatBytes, serializeError, type SerializedError } from './errors';
+import type { FileFacts } from './facts';
 import { extensionOf, labelForMime, renameForMime } from './formats';
 import { preferredTarget, resolveCandidates, validTargets } from './planner';
 import { HandlerRegistry } from './registry';
@@ -79,9 +80,24 @@ export async function addFiles(input: File[]): Promise<string[]> {
         target: detection.mime ? preferredTarget(detection.mime, targets) : null,
         status: targets.length > 0 ? 'ready' : 'unsupported',
       });
+      if (detection.mime && targets.length > 0) {
+        void probeJob(id, { blob: file, mime: detection.mime, name: file.name });
+      }
     })
   );
   return ids;
+}
+
+/** Fills in the properties panel; a failed probe just leaves the panel empty. */
+async function probeJob(id: string, input: ConvertInput): Promise<void> {
+  try {
+    const facts: FileFacts = await getWorkerPool().run((api): Promise<FileFacts> =>
+      api.probeFacts(input)
+    );
+    useJobs.getState().updateJob(id, { facts });
+  } catch {
+    useJobs.getState().updateJob(id, { facts: { kind: 'none', reason: 'probe failed' } });
+  }
 }
 
 function effectiveOptions(job: Job): ConvertOptions {

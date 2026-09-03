@@ -87,6 +87,10 @@ export interface ConvertOptions {
   metadata?: 'strip' | 'keep';
   /** When keeping metadata, also keep GPS location. Off by default (privacy). */
   keepGps?: boolean;
+  /** Images: carry the embedded colour profile when the target can hold it. On by default. */
+  keepIcc?: boolean;
+  /** Audio: carry album art along with the tags. On by default. */
+  keepArtwork?: boolean;
   /** ICO output: pixel sizes of the icons to include. */
   icoSizes?: number[];
   /** Vector sources: width in pixels to rasterise at (height follows the aspect ratio). */

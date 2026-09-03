@@ -53,6 +53,9 @@ development plan, architecture notes, decision log, and deployment guide.
   `core` (one instance per page, both cores as hashed assets, multithreaded only when isolated) →
   `handler` (size gate before load, job queue, `terminate()` on cancel). Keep `-threads` ≤ 4 (the
   core's pthread pool is 32 and ffmpeg deadlocks past it) and never emit libvpx-vp9 (it crashes).
+- Files are probed in a worker after detection (`src/core/probe.ts`) into `job.facts`;
+  `src/core/facts.ts` (pure, unit-tested) turns facts + target + options into the property rows
+  the drawer's `PropertiesPanel` renders, and its capability tables must mirror the handlers.
 - Offline lives in `src/sw/`: `strategy.ts` (pure, unit-tested) → `service.worker.ts` (built to
   `dist/sw.js` by the plugin in `vite.config.ts`) → `register.ts` (production only). Playwright
   blocks service workers globally; only `tests/e2e/pwa.spec.ts` opts in.

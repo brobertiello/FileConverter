@@ -58,6 +58,11 @@ const api: ConvertWorkerApi = {
   },
 
   probeCapabilities,
+
+  async probeFacts(input) {
+    const { probeFacts } = await import('../probe');
+    return probeFacts(input);
+  },
 };
 
 Comlink.expose(api);

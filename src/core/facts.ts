@@ -1,0 +1,525 @@
+import { labelForMime } from './formats';
+import type { ConvertOptions, MimeType } from './types';
+
+/**
+ * What a file contains, and what a conversion would do with each part of it.
+ *
+ * `FileFacts` is produced by the worker-side probe (`src/core/probe.ts`) when a file is added.
+ * `describeProperties` is a pure function from those facts, a target and the options to rows the
+ * options drawer renders: an icon per property, its presence in the source, its fate in the
+ * result, and the switch that decides that fate where there is a choice. Keeping this pure
+ * means the drawer can never promise something the pipeline does not do: the capability tables
+ * below mirror the handlers, and a unit test pins them to the handler constants.
+ */
+
+export type Presence = 'present' | 'absent' | 'unknown';
+
+export interface ImageFacts {
+  kind: 'image';
+  alpha: Presence;
+  animated: boolean;
+  exif: boolean;
+  gps: boolean;
+  icc: boolean;
+  thumbnail: boolean;
+  /** EXIF orientation 1–8; 1 means upright or no tag. */
+  orientation: number;
+}
+
+export interface MediaFacts {
+  kind: 'media';
+  /** Seconds. */
+  duration: number;
+  video: { codec: string | null; width: number; height: number; rotation: number } | null;
+  audio: Array<{ codec: string | null; channels: number; sampleRate: number }>;
+  /** Subtitle and other tracks the app does not carry. */
+  otherTracks: number;
+  /** Textual tag keys present (title, artist, …). */
+  tags: string[];
+  /** Embedded pictures (album art, cover). */
+  artwork: number;
+}
+
+export interface NoFacts {
+  kind: 'none';
+  /** Why the file could not be inspected, when known. */
+  reason?: string;
+}
+
+export type FileFacts = ImageFacts | MediaFacts | NoFacts;
+
+export type AfterState = 'kept' | 'removed' | 'changed' | 'absent' | 'unknown';
+export type ToggleKey = 'metadata' | 'keepGps' | 'keepIcc' | 'keepArtwork';
+export type PropertyIcon =
+  | 'alpha'
+  | 'animation'
+  | 'camera'
+  | 'location'
+  | 'palette'
+  | 'rotate'
+  | 'thumbnail'
+  | 'tag'
+  | 'artwork'
+  | 'video'
+  | 'audio'
+  | 'subtitles';
+
+export interface PropertyRow {
+  id: string;
+  label: string;
+  icon: PropertyIcon;
+  before: { state: Presence; detail?: string };
+  after: { state: AfterState; detail?: string };
+  /** Present when the user can decide the fate of this property. */
+  toggle?: { key: ToggleKey; on: boolean; disabled?: boolean; reason?: string };
+}
+
+export type Engine = 'remux' | 'native' | 'wasm' | 'ffmpeg';
+
+export interface DescribeContext {
+  target: MimeType;
+  options: ConvertOptions;
+  /** The global privacy switch: forces every metadata toggle off. */
+  stripAll: boolean;
+  /** Strategy of the handler the planner would try first, when known. */
+  engine?: Engine | undefined;
+}
+
+/** How each image target stores transparency. Mirrors the alpha policy in the image pipeline. */
+export const IMAGE_ALPHA: Readonly<Record<string, 'full' | 'binary' | 'none'>> = {
+  'image/png': 'full',
+  'image/webp': 'full',
+  'image/avif': 'full',
+  'image/x-icon': 'full',
+  'image/gif': 'binary',
+  'image/jpeg': 'none',
+  'image/bmp': 'none',
+};
+
+/** Image targets that can carry EXIF and an ICC profile (mirrors `METADATA_CAPABLE`). */
+export const IMAGE_METADATA_TARGETS: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+/** Audio targets with a tag block the app writes (AAC streams and AIFF have none). */
+export const AUDIO_TAG_TARGETS: ReadonlySet<string> = new Set([
+  'audio/mpeg',
+  'audio/wav',
+  'audio/flac',
+  'audio/mp4',
+  'audio/opus',
+  'audio/ogg',
+]);
+
+/** Video containers whose tags the app can carry. */
+export const VIDEO_TAG_TARGETS: ReadonlySet<string> = new Set([
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+  'video/x-matroska',
+  'video/x-msvideo',
+]);
+
+const CODEC_LABELS: Readonly<Record<string, string>> = {
+  avc: 'H.264',
+  hevc: 'H.265',
+  vp8: 'VP8',
+  vp9: 'VP9',
+  av1: 'AV1',
+  aac: 'AAC',
+  opus: 'Opus',
+  mp3: 'MP3',
+  vorbis: 'Vorbis',
+  flac: 'FLAC',
+  'pcm-s16': '16-bit PCM',
+  'pcm-s24': '24-bit PCM',
+  'pcm-f32': '32-bit float PCM',
+  'pcm-s16be': '16-bit PCM',
+  ulaw: 'µ-law',
+  alaw: 'A-law',
+};
+
+export function codecLabel(codec: string | null): string {
+  if (!codec) return 'unknown codec';
+  return CODEC_LABELS[codec] ?? codec.toUpperCase();
+}
+
+const present = (detail?: string): PropertyRow['before'] =>
+  detail ? { state: 'present', detail } : { state: 'present' };
+const absent: PropertyRow['before'] = { state: 'absent' };
+const after = (state: AfterState, detail?: string): PropertyRow['after'] =>
+  detail ? { state, detail } : { state };
+
+function imageRows(facts: ImageFacts, ctx: DescribeContext): PropertyRow[] {
+  const { target, options, stripAll } = ctx;
+  const label = labelForMime(target);
+  const metadataTarget = IMAGE_METADATA_TARGETS.has(target);
+  const keep = options.metadata === 'keep' && !stripAll;
+  const keepGps = keep && options.keepGps === true;
+  const keepIcc = options.keepIcc !== false;
+  const rows: PropertyRow[] = [];
+
+  const alphaTarget = IMAGE_ALPHA[target] ?? 'full';
+  const background = options.background ?? 'white';
+  rows.push({
+    id: 'alpha',
+    label: 'Transparency',
+    icon: 'alpha',
+    before: { state: facts.alpha },
+    after:
+      facts.alpha === 'absent'
+        ? after('absent')
+        : alphaTarget === 'full'
+          ? after(
+              facts.alpha === 'unknown' ? 'unknown' : 'kept',
+              facts.alpha === 'unknown' ? 'kept if present' : undefined
+            )
+          : alphaTarget === 'binary'
+            ? after(
+                'changed',
+                `${label} keeps only fully transparent pixels; the rest is flattened onto ${background}`
+              )
+            : after('removed', `${label} has no transparency; flattened onto ${background}`),
+  });
+
+  if (facts.animated) {
+    rows.push({
+      id: 'animation',
+      label: 'Animation',
+      icon: 'animation',
+      before: present('animated'),
+      after: after('changed', 'only the first frame is converted'),
+    });
+  }
+
+  rows.push({
+    id: 'exif',
+    label: 'Camera and date (EXIF)',
+    icon: 'camera',
+    before: facts.exif ? present() : absent,
+    after: !facts.exif
+      ? after('absent')
+      : !metadataTarget
+        ? after('removed', `${label} cannot carry EXIF`)
+        : keep
+          ? after('kept', 'orientation tag reset, thumbnail dropped')
+          : after('removed', stripAll ? 'privacy switch is on' : 'stripped by default'),
+    toggle: {
+      key: 'metadata',
+      on: keep && metadataTarget && facts.exif,
+      disabled: stripAll || !metadataTarget || !facts.exif,
+      ...(stripAll
+        ? { reason: 'Strip all metadata is on' }
+        : !metadataTarget
+          ? { reason: `${label} cannot carry EXIF` }
+          : !facts.exif
+            ? { reason: 'No EXIF in this file' }
+            : {}),
+    },
+  });
+
+  rows.push({
+    id: 'gps',
+    label: 'Location (GPS)',
+    icon: 'location',
+    before: facts.gps ? present() : absent,
+    after: !facts.gps
+      ? after('absent')
+      : keepGps && metadataTarget
+        ? after('kept', 'you chose to keep the location')
+        : after('removed', keep ? 'removed unless you opt in' : 'stripped with the EXIF'),
+    toggle: {
+      key: 'keepGps',
+      on: keepGps && metadataTarget && facts.gps,
+      disabled: stripAll || !keep || !metadataTarget || !facts.gps,
+      ...(stripAll
+        ? { reason: 'Strip all metadata is on' }
+        : !facts.gps
+          ? { reason: 'No location in this file' }
+          : !metadataTarget
+            ? { reason: `${label} cannot carry EXIF` }
+            : !keep
+              ? { reason: 'Keep the camera and date info first' }
+              : {}),
+    },
+  });
+
+  rows.push({
+    id: 'icc',
+    label: 'Colour profile (ICC)',
+    icon: 'palette',
+    before: facts.icc ? present() : absent,
+    after: !facts.icc
+      ? after('absent')
+      : !metadataTarget
+        ? after('changed', `${label} cannot carry a profile; colours are converted to sRGB`)
+        : keepIcc
+          ? after('kept', 'embedded while the pixels still match it')
+          : after('changed', 'dropped; colours are converted to sRGB'),
+    toggle: {
+      key: 'keepIcc',
+      on: keepIcc && metadataTarget && facts.icc,
+      disabled: !metadataTarget || !facts.icc,
+      ...(!facts.icc
+        ? { reason: 'No colour profile in this file' }
+        : !metadataTarget
+          ? { reason: `${label} cannot carry a profile` }
+          : {}),
+    },
+  });
+
+  if (facts.orientation > 1) {
+    rows.push({
+      id: 'orientation',
+      label: 'Orientation',
+      icon: 'rotate',
+      before: present(`rotated by the EXIF tag (${facts.orientation})`),
+      after: after('changed', 'baked into the pixels; upright everywhere'),
+    });
+  }
+
+  if (facts.thumbnail) {
+    rows.push({
+      id: 'thumbnail',
+      label: 'Embedded thumbnail',
+      icon: 'thumbnail',
+      before: present('often an uncropped copy of the original'),
+      after: after('removed', 'always removed'),
+    });
+  }
+
+  return rows;
+}
+
+function mediaRows(facts: MediaFacts, ctx: DescribeContext): PropertyRow[] {
+  const { target, options, stripAll, engine } = ctx;
+  const label = labelForMime(target);
+  const rows: PropertyRow[] = [];
+  const toGif = target === 'image/gif';
+  const toAudio = target.startsWith('audio/');
+  const toVideo = target.startsWith('video/');
+  const hasTags = facts.tags.length > 0;
+  const hasArt = facts.artwork > 0;
+
+  if (facts.video) {
+    const size = `${codecLabel(facts.video.codec)}, ${facts.video.width}×${facts.video.height}`;
+    rows.push({
+      id: 'video',
+      label: 'Video',
+      icon: 'video',
+      before: present(size),
+      after: toGif
+        ? after('changed', `frames become a GIF at ${options.gifFps ?? 12} fps`)
+        : toAudio
+          ? after('removed', 'only the audio is kept')
+          : options.videoCodec ||
+              options.quality !== undefined ||
+              options.resize ||
+              options.frameRate
+            ? after('changed', 're-encoded with your settings')
+            : after(
+                'kept',
+                engine === 'ffmpeg'
+                  ? 're-encoded by the fallback converter'
+                  : `copied when ${label} can hold it, re-encoded otherwise`
+              ),
+    });
+    if (facts.video.rotation && toVideo) {
+      rows.push({
+        id: 'rotation',
+        label: 'Rotation',
+        icon: 'rotate',
+        before: present(`${facts.video.rotation}° flag`),
+        after: after('kept', 'the picture stays upright'),
+      });
+    }
+  }
+
+  if (facts.audio.length > 0) {
+    const first = facts.audio[0]!;
+    const detail = `${codecLabel(first.codec)}, ${first.channels === 1 ? 'mono' : first.channels === 2 ? 'stereo' : `${first.channels} channels`}, ${(first.sampleRate / 1000).toFixed(1).replace(/\.0$/, '')} kHz${facts.audio.length > 1 ? `, ${facts.audio.length} tracks` : ''}`;
+    rows.push({
+      id: 'audio',
+      label: 'Audio',
+      icon: 'audio',
+      before: present(detail),
+      after: toGif
+        ? after('removed', 'GIF has no sound')
+        : options.bitrateKbps || options.sampleRate || options.channels || options.pcmFormat
+          ? after('changed', 're-encoded with your settings')
+          : facts.audio.length > 1 && (engine === 'ffmpeg' || toAudio)
+            ? after('changed', 'first track only')
+            : after('kept', `copied when ${label} can hold it, re-encoded otherwise`),
+    });
+  } else if (toAudio) {
+    rows.push({
+      id: 'audio',
+      label: 'Audio',
+      icon: 'audio',
+      before: absent,
+      after: after('absent', 'this file has no audio track'),
+    });
+  }
+
+  if (facts.otherTracks > 0) {
+    rows.push({
+      id: 'subtitles',
+      label: 'Subtitles and other tracks',
+      icon: 'subtitles',
+      before: present(`${facts.otherTracks}`),
+      after: after('removed', 'not carried over'),
+    });
+  }
+
+  const tagTarget = toAudio
+    ? AUDIO_TAG_TARGETS.has(target)
+    : toVideo && VIDEO_TAG_TARGETS.has(target);
+  const keepTags = toAudio
+    ? options.metadata !== 'strip' && !stripAll
+    : options.metadata === 'keep' && !stripAll;
+  rows.push({
+    id: 'tags',
+    label: toAudio ? 'Tags (title, artist, album…)' : 'Container tags',
+    icon: 'tag',
+    before: hasTags ? present(facts.tags.slice(0, 4).join(', ')) : absent,
+    after: !hasTags
+      ? after('absent')
+      : toGif
+        ? after('removed', 'GIF has no tags')
+        : !tagTarget
+          ? after('removed', `${label} has no tag block`)
+          : keepTags
+            ? after('kept')
+            : after('removed', stripAll ? 'privacy switch is on' : 'stripped'),
+    toggle: {
+      key: 'metadata',
+      on: keepTags && tagTarget && hasTags && !toGif,
+      disabled: stripAll || !tagTarget || !hasTags || toGif,
+      ...(stripAll
+        ? { reason: 'Strip all metadata is on' }
+        : !hasTags
+          ? { reason: 'No tags in this file' }
+          : toGif || !tagTarget
+            ? { reason: `${label} has no tag block` }
+            : {}),
+    },
+  });
+
+  if (hasArt || toAudio) {
+    const artTarget = toAudio && AUDIO_TAG_TARGETS.has(target);
+    const keepArt = keepTags && options.keepArtwork !== false;
+    rows.push({
+      id: 'artwork',
+      label: 'Album art',
+      icon: 'artwork',
+      before: hasArt
+        ? present(facts.artwork === 1 ? '1 picture' : `${facts.artwork} pictures`)
+        : absent,
+      after: !hasArt
+        ? after('absent')
+        : !artTarget
+          ? after(
+              'removed',
+              toAudio ? `${label} cannot carry artwork` : 'not carried into video containers'
+            )
+          : engine === 'ffmpeg'
+            ? after('removed', 'the fallback converter does not carry artwork')
+            : keepArt
+              ? after('kept')
+              : after('removed', keepTags ? 'you chose to drop it' : 'stripped with the tags'),
+      toggle: {
+        key: 'keepArtwork',
+        on: keepArt && artTarget && hasArt && engine !== 'ffmpeg',
+        disabled: stripAll || !keepTags || !artTarget || !hasArt || engine === 'ffmpeg',
+        ...(stripAll
+          ? { reason: 'Strip all metadata is on' }
+          : !hasArt
+            ? { reason: 'No artwork in this file' }
+            : !artTarget
+              ? { reason: `${label} cannot carry artwork` }
+              : engine === 'ffmpeg'
+                ? { reason: 'Not carried by the fallback converter' }
+                : !keepTags
+                  ? { reason: 'Keep the tags first' }
+                  : {}),
+      },
+    });
+  }
+
+  return rows;
+}
+
+/**
+ * When the probe could not read the file (legacy containers only ffmpeg opens, say), the
+ * toggles still apply; the "before" column simply reads "unknown".
+ */
+function unknownRows(ctx: DescribeContext, category: 'image' | 'media'): PropertyRow[] {
+  const rows =
+    category === 'image'
+      ? imageRows(
+          {
+            kind: 'image',
+            alpha: 'unknown',
+            animated: false,
+            exif: true,
+            gps: true,
+            icc: true,
+            thumbnail: false,
+            orientation: 1,
+          },
+          ctx
+        )
+      : mediaRows(
+          {
+            kind: 'media',
+            duration: 0,
+            video: null,
+            audio: [],
+            otherTracks: 0,
+            tags: ['unknown'],
+            artwork: ctx.target.startsWith('audio/') ? 1 : 0,
+          },
+          ctx
+        );
+  return rows
+    .filter((row) => row.toggle || row.id === 'alpha')
+    .map((row) => ({ ...row, before: { state: 'unknown' } }));
+}
+
+/** Rows for the options drawer. Empty while the probe is still running (facts === null). */
+export function describeProperties(facts: FileFacts | null, ctx: DescribeContext): PropertyRow[] {
+  if (!facts) return [];
+  const imageTarget = ctx.target.startsWith('image/') && ctx.target !== 'image/gif';
+  if (facts.kind === 'none') {
+    return unknownRows(ctx, imageTarget || ctx.target === 'image/gif' ? 'image' : 'media');
+  }
+  if (facts.kind === 'image') {
+    return ctx.target.startsWith('image/') ? imageRows(facts, ctx) : [];
+  }
+  return mediaRows(facts, ctx);
+}
+
+export type OptionsPatch = { [K in keyof ConvertOptions]?: ConvertOptions[K] | undefined };
+
+/** The option patch that flipping a toggle produces. */
+export function toggleToOptions(
+  key: ToggleKey,
+  on: boolean,
+  category: 'image' | 'audio' | 'video'
+): OptionsPatch {
+  switch (key) {
+    case 'metadata':
+      // Audio keeps tags by default, so its "off" is an explicit strip; images and video strip by default.
+      if (category === 'audio')
+        return { metadata: on ? undefined : 'strip', keepArtwork: undefined };
+      return { metadata: on ? 'keep' : undefined, keepGps: undefined };
+    case 'keepGps':
+      return { keepGps: on ? true : undefined };
+    case 'keepIcc':
+      return { keepIcc: on ? undefined : false };
+    case 'keepArtwork':
+      return { keepArtwork: on ? undefined : false };
+  }
+}

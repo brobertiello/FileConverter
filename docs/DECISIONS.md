@@ -271,3 +271,28 @@ site's visual language (2026-09-03). The pass added a small design system in `sr
 (button, field, card, pill and switch classes), status pills and phase progress on job cards, a
 grouped options drawer, format hints on the empty state, a mobile header that no longer wraps,
 keyboard focus rings, a skip link, live-region announcements and reduced-motion support.
+
+## D37 — Files are probed, and the drawer shows properties, not settings
+
+Brandon asked for the options to show what a file actually contains and what the result will
+keep, with icons, and to make each metadata decision its own switch (2026-09-03). So every file
+is inspected in a worker right after detection (`src/core/probe.ts`: container headers for
+images, mediabunny's lazy reader for audio and video, nothing decoded) into `FileFacts`, and a
+pure function (`describeProperties` in `src/core/facts.ts`) turns facts, target and options into
+rows: transparency, animation, camera and date, location, colour profile, orientation, embedded
+thumbnail, tags, album art, video, audio, subtitle tracks and rotation, each with a "before"
+state, an "after" state and, where there is a choice, a switch. The capability tables in that
+module mirror the handlers and a unit test pins them to the handler constants, so the panel can
+never promise what the pipeline does not do. Two new options came with it: `keepIcc` (drop a
+colour profile on purpose) and `keepArtwork` (keep tags but not the cover). Files the probe
+cannot read (legacy containers only ffmpeg opens) still get the switches, with "unknown" before.
+
+## D38 — Two-item header, an About page with a format map
+
+The header is "Convert" and "About" (2026-09-03). The trust pill moved to the footer and the
+global "Strip all metadata" switch into the file-list toolbar, where it sits next to the files it
+affects. About merges the old How-it-works and links to the capabilities page; its centrepiece is
+`FormatExplorer`: every format the registry reads or writes as a chip, and picking one lights up
+every reachable target with the engine the planner would use (copy, native, wasm, ffmpeg) while
+the rest dim. It is computed from `validTargets` and `planCandidates`, the same calls the
+converter makes, so it cannot drift from the app.

@@ -1,5 +1,6 @@
 import type { Capability } from '../capabilities';
 import type { SerializedError } from '../errors';
+import type { FileFacts } from '../facts';
 import type {
   ConversionPair,
   ConvertInput,
@@ -33,4 +34,6 @@ export interface ConvertWorkerApi {
   ): Promise<WorkerOutcome>;
   /** Runtime capability dump from inside the worker (codecs can differ from the main thread). */
   probeCapabilities(): Promise<Capability[]>;
+  /** Cheap inspection of a file's contents for the properties panel (headers only). */
+  probeFacts(input: ConvertInput): Promise<FileFacts>;
 }

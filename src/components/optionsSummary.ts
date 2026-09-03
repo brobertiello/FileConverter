@@ -181,9 +181,11 @@ export function summarizeOptions(job: Job): string {
   }
   if (audio) {
     if (options.metadata === 'strip') parts.push('Strip tags');
+    else if (options.keepArtwork === false) parts.push('Drop artwork');
   } else if (options.metadata === 'keep') {
     parts.push(video ? 'Keep tags' : options.keepGps ? 'Keep EXIF + GPS' : 'Keep EXIF');
   }
+  if (!audio && !video && options.keepIcc === false) parts.push('Drop colour profile');
   if (options.icoSizes && options.icoSizes.length) {
     parts.push(`Sizes ${[...options.icoSizes].sort((a, b) => a - b).join('/')}`);
   }

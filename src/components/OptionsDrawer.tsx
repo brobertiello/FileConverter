@@ -13,6 +13,7 @@ import { DEFAULT_ICO_SIZES, ICO_SIZE_CHOICES } from '../handlers/image/shared/en
 import { DEFAULT_JPEG_QUALITY } from '../handlers/image/shared/encoders/jpeg';
 import { DEFAULT_WEBP_QUALITY } from '../handlers/image/shared/encoders/webp';
 import { useJobs, type Job } from '../store/jobs';
+import { PropertiesPanel } from './PropertiesPanel';
 import {
   AUDIO_BITRATES,
   AUDIO_DEFAULT_BITRATE,
@@ -38,11 +39,6 @@ const EFFORT_CAPABLE: ReadonlySet<string> = new Set([
   'image/avif',
 ]);
 const NEEDS_BACKGROUND: ReadonlySet<string> = new Set(['image/jpeg', 'image/bmp', 'image/gif']);
-const IMAGE_METADATA_CAPABLE: ReadonlySet<string> = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-]);
 
 const DEFAULT_QUALITY: Record<string, number> = {
   'image/jpeg': DEFAULT_JPEG_QUALITY,
@@ -84,7 +80,6 @@ function Note({ children }: { children: ReactNode }) {
 export function OptionsDrawer({ job }: { job: Job }) {
   const updateJob = useJobs((state) => state.updateJob);
   const applyOptionsToAll = useJobs((state) => state.applyOptionsToAll);
-  const stripAll = useJobs((state) => state.settings.stripAllMetadata);
   const jobCount = useJobs((state) => state.jobs.length);
 
   const { options, target } = job;
@@ -119,7 +114,6 @@ export function OptionsDrawer({ job }: { job: Job }) {
   const reencode = forcesReencode(options);
   const codecChoices = (VIDEO_CODEC_CHOICES[target] ?? []).filter((c) => isGateOpen(c.gate));
   const showResize = input !== 'image/svg+xml' && !isAudioTarget && (!isVideoTarget || reencode);
-  const showMetadata = IMAGE_METADATA_CAPABLE.has(target) || isVideoTarget || isAudioTarget;
 
   return (
     <div
@@ -518,68 +512,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
         </fieldset>
       )}
 
-      {showMetadata && (
-        <>
-          <GroupLabel>Metadata</GroupLabel>
-          <div className="flex flex-col gap-1 text-slate-300">
-            <label htmlFor={idFor('metadata')} className="text-xs font-medium text-slate-400">
-              What to keep
-            </label>
-            {isAudioTarget ? (
-              <select
-                id={idFor('metadata')}
-                className="field"
-                data-testid="metadata-select"
-                disabled={stripAll}
-                value={stripAll ? 'strip' : (options.metadata ?? 'keep')}
-                onChange={(e) =>
-                  set({ metadata: e.target.value === 'strip' ? 'strip' : undefined })
-                }
-              >
-                <option value="keep">Keep tags and artwork (default)</option>
-                <option value="strip">Strip everything</option>
-              </select>
-            ) : (
-              <select
-                id={idFor('metadata')}
-                className="field"
-                data-testid="metadata-select"
-                disabled={stripAll}
-                value={stripAll ? 'strip' : (options.metadata ?? 'strip')}
-                onChange={(e) =>
-                  set({
-                    metadata: e.target.value === 'keep' ? 'keep' : undefined,
-                    keepGps: undefined,
-                  })
-                }
-              >
-                <option value="strip">Strip everything (default)</option>
-                <option value="keep">
-                  {isVideoTarget
-                    ? 'Keep container tags (title, artist, comments)'
-                    : 'Keep camera and date info, remove location'}
-                </option>
-              </select>
-            )}
-            {stripAll && (
-              <span className="text-xs text-slate-500">
-                Overridden by the privacy switch in the header.
-              </span>
-            )}
-          </div>
-          {!stripAll && !isVideoTarget && !isAudioTarget && options.metadata === 'keep' && (
-            <Check label={<span className="text-amber-200/90">Also keep GPS location</span>}>
-              <input
-                type="checkbox"
-                className="checkbox"
-                data-testid="keep-gps"
-                checked={options.keepGps === true}
-                onChange={(e) => set({ keepGps: e.target.checked ? true : undefined })}
-              />
-            </Check>
-          )}
-        </>
-      )}
+      <PropertiesPanel job={job} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3 sm:col-span-2">
         <p className="text-xs text-slate-500">Options apply to {labelForMime(target)} output.</p>

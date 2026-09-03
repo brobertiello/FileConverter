@@ -112,7 +112,7 @@ test.describe('audio conversions', () => {
 
   test('"Strip everything" removes tags and artwork from audio', async ({ page }) => {
     const out = await convert(page, fixture('tone-tagged.wav'), 'audio/mpeg', async (card) => {
-      await card.getByTestId('metadata-select').selectOption('strip');
+      await card.getByTestId('keep-metadata').uncheck();
     });
     const info = await inspect(out.bytes);
     expect(info.tags.title).toBeUndefined();

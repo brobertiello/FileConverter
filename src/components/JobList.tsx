@@ -4,6 +4,7 @@ import { downloadBlob, zipResults } from '../core/download';
 import { runAll } from '../core/run';
 import { useJobs } from '../store/jobs';
 import { JobCard } from './JobCard';
+import { PrivacySwitch } from './PrivacySwitch';
 
 export function JobList() {
   const jobs = useJobs((state) => state.jobs);
@@ -66,10 +67,13 @@ export function JobList() {
 
       {jobs.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-medium text-slate-300">
-            {jobs.length} {jobs.length === 1 ? 'file' : 'files'}
-            {done.length > 0 && <span className="text-slate-500"> · {done.length} done</span>}
-          </h3>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <h3 className="text-sm font-medium text-slate-300">
+              {jobs.length} {jobs.length === 1 ? 'file' : 'files'}
+              {done.length > 0 && <span className="text-slate-500"> · {done.length} done</span>}
+            </h3>
+            <PrivacySwitch />
+          </div>
           <div className="flex flex-wrap gap-2">
             {done.length >= 2 && (
               <button

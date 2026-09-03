@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Detection } from '../core/detect';
 import type { SerializedError } from '../core/errors';
+import type { FileFacts } from '../core/facts';
 import type { ConvertOptions, ConvertProgress, MimeType } from '../core/types';
 
 export type JobStatus =
@@ -30,6 +31,8 @@ export interface Job {
   error: SerializedError | null;
   /** Handler that produced (or is producing) the result. */
   handlerId: string | null;
+  /** What the file contains, probed in a worker after detection; null until known. */
+  facts: FileFacts | null;
 }
 
 export interface Settings {
@@ -83,6 +86,7 @@ export const useJobs = create<JobsState>((set) => ({
       result: null,
       error: null,
       handlerId: null,
+      facts: null,
     }));
     set((state) => ({ jobs: [...state.jobs, ...created] }));
     return created.map((job) => job.id);

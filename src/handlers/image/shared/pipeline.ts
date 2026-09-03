@@ -42,7 +42,9 @@ export async function convertImage(
   const outputCarriesMetadata = METADATA_CAPABLE.has(output);
 
   // Decode raw (colour-unmanaged) only when there is a profile worth carrying and somewhere to put it.
-  const wantRaw = metadata.icc !== null && outputCarriesMetadata && canDecodeRaw(input.mime);
+  const keepIcc = options.keepIcc !== false;
+  const wantRaw =
+    metadata.icc !== null && keepIcc && outputCarriesMetadata && canDecodeRaw(input.mime);
   const decoded = await decodeImage({
     bytes,
     blob: input.blob,
@@ -62,7 +64,9 @@ export async function convertImage(
   // ICC: carry it only when the pixels are still in the profile's colour space.
   let iccForOutput: Uint8Array | null = null;
   if (metadata.icc) {
-    if (outputCarriesMetadata && decoded.colorSpace === 'source') {
+    if (!keepIcc) {
+      warnings.push('The colour profile was dropped as requested; colours were converted to sRGB.');
+    } else if (outputCarriesMetadata && decoded.colorSpace === 'source') {
       iccForOutput = metadata.icc;
     } else if (decoded.colorSpace === 'srgb') {
       warnings.push('The embedded colour profile was applied and the image converted to sRGB.');

@@ -140,6 +140,7 @@ export async function convertAudio(
       throw new ConversionError('unsupported-here', 'The trim end must be after the trim start.');
     }
 
+    let droppedArtwork = false;
     const mbOutput = new Output({ format, target: sink.target });
     const conversion = await Conversion.init({
       input: mbInput,
@@ -149,7 +150,16 @@ export async function convertAudio(
       audio,
       ...(Object.keys(trim).length ? { trim } : {}),
       // Audio tags and artwork are kept by default (handoff §6); the privacy switch strips them.
-      tags: (inputTags) => (options.metadata === 'strip' ? {} : inputTags),
+      tags: (inputTags) => {
+        if (options.metadata === 'strip') return {};
+        if (options.keepArtwork === false && inputTags.images?.length) {
+          droppedArtwork = true;
+          const rest = { ...inputTags };
+          delete rest.images;
+          return rest;
+        }
+        return inputTags;
+      },
     });
     for (const discarded of conversion.discardedTracks) {
       if (discarded.track.isVideoTrack()) continue;
@@ -177,6 +187,7 @@ export async function convertAudio(
           'AIFF has no standard place for tags or artwork, so they were not carried over.'
         );
     }
+    if (droppedArtwork) warnings.push('Album art was dropped as requested.');
     if (plan.copy)
       warnings.unshift(`Audio copied without re-encoding (${codecLabel(plan.codec)}).`);
     const duration = Math.max(0, (trim.end ?? info.duration) - (trim.start ?? 0));
