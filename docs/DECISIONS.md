@@ -362,3 +362,6 @@ The 27-row probe table became six rows of chips (Platform, WebCodecs, Video enco
 encode, Canvas encode, Image decode): a tick or a cross per feature, amber with a "main thread
 only" or "worker only" note when the two probes disagree, the codec string as a tooltip, the
 user agent as one muted line. Same data as before, a third of the height.
+
+The Converters tab followed the same day: one compact card per handler with an engine dot, a
+worker or main-thread tag, and its inputs and outputs as format names rather than MIME strings.
