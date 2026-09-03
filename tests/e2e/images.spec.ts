@@ -310,6 +310,11 @@ test.describe('pages', () => {
     await expect(how).toBeVisible();
     await expect(page).toHaveURL(/[/]how-it-works$/);
     await expect(how.getByRole('heading', { name: 'How it works' })).toBeVisible();
+    // Converter cards keep their format lists in a hover card.
+    await how.getByTestId('tab-converters').click();
+    await expect(how.locator('[data-id="image-codecs"]')).toContainText('in ·');
+    await how.locator('[data-id="image-codecs"]').hover();
+    await expect(page.getByRole('tooltip')).toContainText('JPEG');
     await page.keyboard.press('Escape');
     await expect(how).toBeHidden();
     await expect(page).toHaveURL(/[/]$/);
@@ -331,6 +336,22 @@ test.describe('pages', () => {
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await page.getByTestId('info-experimental').focus();
     await expect(page.getByRole('tooltip')).toBeVisible();
+  });
+
+  test('the paste button reads the clipboard and explains when there is no media on it', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto('/');
+    await page.evaluate(() => navigator.clipboard.writeText('just text'));
+    await page.getByTestId('paste-button').click();
+    await expect(page.getByTestId('notice')).toContainText('Nothing to paste');
+    // The click did not open the file picker's zone as a job, and the privacy line sits at the bottom.
+    await expect(page.getByTestId('job-card')).toHaveCount(0);
+    const zone = await page.getByTestId('drop-zone').boundingBox();
+    const line = await page.getByTestId('drop-zone-privacy').boundingBox();
+    expect(zone!.y + zone!.height - (line!.y + line!.height)).toBeLessThan(20);
   });
 
   test('capabilities page probes the main thread and a worker', async ({ page }) => {

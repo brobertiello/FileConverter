@@ -146,10 +146,10 @@ export function FormatExplorer() {
       data-open={open ? 'true' : 'false'}
       aria-label="Format map"
     >
-      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div className="flex min-h-6 items-center justify-between gap-x-3">
         <button
           type="button"
-          className="group -ml-1 flex items-center gap-2 rounded-md px-1 py-0.5 text-left text-sm text-slate-300 transition hover:text-white focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none"
+          className="group -ml-1 flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-0.5 text-left text-sm text-slate-300 transition hover:text-white focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none"
           data-testid="formats-toggle"
           aria-expanded={open}
           aria-controls={mapId}
@@ -211,7 +211,7 @@ export function FormatExplorer() {
             </AnimatePresence>
           </span>
         </button>
-        <span className="flex items-center gap-3">
+        <span className="flex shrink-0 items-center gap-3">
           <button
             type="button"
             className={`text-xs text-slate-500 transition hover:text-white ${canClear ? '' : 'invisible'}`}

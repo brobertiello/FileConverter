@@ -1,12 +1,38 @@
 import { motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { formatForMime } from '../core/formats';
 import { addFiles } from '../core/run';
+import { useJobs } from '../store/jobs';
+import { PropertyGlyph } from './icons';
+
+/** Media types the clipboard can hand over as a file. */
+const isMedia = (type: string) =>
+  type.startsWith('image/') || type.startsWith('video/') || type.startsWith('audio/');
+
+/**
+ * Reads media from the clipboard through the asynchronous Clipboard API, which needs a click.
+ * Pasting with the keyboard is handled by the page-wide paste listener instead.
+ */
+async function readClipboardFiles(): Promise<File[] | null> {
+  if (typeof navigator.clipboard?.read !== 'function') return null;
+  const items = await navigator.clipboard.read();
+  const files: File[] = [];
+  for (const item of items) {
+    const type = item.types.find(isMedia);
+    if (!type) continue;
+    const blob = await item.getType(type);
+    const ext = formatForMime(blob.type as `${string}/${string}`)?.extensions[0] ?? 'bin';
+    files.push(new File([blob], `pasted-${Date.now()}.${ext}`, { type: blob.type }));
+  }
+  return files;
+}
 
 /** Drop zone + click to browse + paste from clipboard, multi-file from the start (handoff §9). */
 export function DropZone() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [active, setActive] = useState(false);
   const depth = useRef(0);
+  const addNotice = useJobs((state) => state.addNotice);
 
   const accept = useCallback((list: FileList | File[] | null | undefined) => {
     const files = list ? Array.from(list) : [];
@@ -26,6 +52,27 @@ export function DropZone() {
   }, [accept]);
 
   const openPicker = () => inputRef.current?.click();
+
+  const pasteFromClipboard = async () => {
+    try {
+      const files = await readClipboardFiles();
+      if (files === null) {
+        addNotice(
+          'This browser cannot read the clipboard from a button. Press Ctrl+V (or ⌘V) on the page instead.'
+        );
+        return;
+      }
+      if (files.length === 0) {
+        addNotice('Nothing to paste: copy an image, audio or video first, then try again.');
+        return;
+      }
+      accept(files);
+    } catch {
+      addNotice(
+        'The browser did not allow reading the clipboard. Press Ctrl+V (or ⌘V) on the page instead.'
+      );
+    }
+  };
 
   return (
     <motion.div
@@ -63,7 +110,7 @@ export function DropZone() {
         backgroundColor: active ? 'rgba(14 165 233 / 0.10)' : 'rgba(15 23 42 / 0.45)',
       }}
       transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-      className="group flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-6 py-12 text-center outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 sm:py-14"
+      className="group relative flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-5 pt-9 pb-14 text-center outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 sm:px-6 sm:pt-14 sm:pb-16"
     >
       <span
         className="flex size-12 items-center justify-center rounded-full bg-slate-800/80 text-sky-300 transition group-hover:bg-slate-800"
@@ -86,11 +133,31 @@ export function DropZone() {
       <span className="flex flex-col gap-1">
         <span className="text-base font-medium">Drop files here</span>
         <span className="text-sm text-slate-400">
-          or click to browse, or paste from your clipboard
+          or click to browse, or paste from your{' '}
+          <span className="inline-flex items-center gap-1 whitespace-nowrap align-middle">
+            clipboard
+            <button
+              type="button"
+              className="btn-icon size-7 text-slate-400 hover:text-sky-300"
+              aria-label="Paste from your clipboard"
+              title="Paste from your clipboard"
+              data-testid="paste-button"
+              onClick={(event) => {
+                event.stopPropagation();
+                void pasteFromClipboard();
+              }}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <PropertyGlyph icon="clipboard" className="size-4" />
+            </button>
+          </span>
         </span>
-        <span className="mt-1 text-xs text-slate-500" data-testid="drop-zone-privacy">
-          Your files never leave this device. Nothing is uploaded, to us or to anyone else.
-        </span>
+      </span>
+      <span
+        className="absolute inset-x-4 bottom-3 text-xs text-slate-500"
+        data-testid="drop-zone-privacy"
+      >
+        Your files never leave this device. Nothing is uploaded, to us or to anyone else.
       </span>
       <input
         ref={inputRef}

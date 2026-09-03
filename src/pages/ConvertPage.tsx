@@ -30,9 +30,8 @@ export function ConvertPage() {
             them.
           </h1>
         </div>
-        <p className="max-w-2xl text-pretty text-slate-400">
-          Images, audio and video, converted by your own browser. No account, no queue, and nothing
-          leaves your device.
+        <p className="max-w-2xl text-balance text-slate-400">
+          Images, audio and video, converted by your own browser. Nothing leaves your device.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Link to="/how-it-works" className="btn-outline" data-testid="open-how-it-works">

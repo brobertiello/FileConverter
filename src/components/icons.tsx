@@ -18,7 +18,10 @@ export type GlyphName =
   | 'flask'
   | 'frames'
   | 'waveform'
-  | 'image';
+  | 'image'
+  | 'desktop'
+  | 'phone'
+  | 'clipboard';
 
 /** Stroke icons for the properties panel, the explorer and the About page. 24-unit grid. */
 const PATHS: Record<GlyphName, React.ReactNode> = {
@@ -75,6 +78,25 @@ const PATHS: Record<GlyphName, React.ReactNode> = {
       <rect x="3" y="5" width="18" height="14" rx="2" />
       <circle cx="9" cy="10" r="1.5" />
       <path d="m21 16-5-5-8 8" />
+    </>
+  ),
+  desktop: (
+    <>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M8 20h8M12 16v4" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 17h2" />
+    </>
+  ),
+  clipboard: (
+    <>
+      <path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1Z" />
+      <path d="M8 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1" />
+      <path d="M9 12h6M9 16h4" />
     </>
   ),
   eye: (

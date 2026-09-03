@@ -216,7 +216,7 @@ export function HowItWorksPage() {
     <div className="flex flex-col gap-6">
       <ul className="grid gap-3 sm:grid-cols-3">
         {PILLARS.map((pillar) => (
-          <li key={pillar.title} className="card flex flex-col gap-3 p-4">
+          <li key={pillar.title} className="card flex gap-3 p-4 sm:flex-col">
             <IconBadge icon={pillar.icon} tone={pillar.tone} />
             <div className="flex flex-col gap-1">
               <p className="font-medium text-white">{pillar.title}</p>
@@ -262,7 +262,16 @@ export function HowItWorksPage() {
         label="How it works"
         tabs={[
           { id: 'overview', label: 'Overview', content: overview },
-          { id: 'details', label: 'Formats & defaults', content: details },
+          {
+            id: 'details',
+            label: (
+              <>
+                <span className="sm:hidden">Formats</span>
+                <span className="hidden sm:inline">Formats &amp; defaults</span>
+              </>
+            ),
+            content: details,
+          },
           { id: 'converters', label: 'Converters', content: <ConvertersTable /> },
         ]}
       />

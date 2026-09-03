@@ -172,7 +172,7 @@ export function CapabilitiesPage() {
             </span>
             <div className="min-w-0">
               <dt className="section-label">{tile.label}</dt>
-              <dd className="truncate text-sm text-slate-100" title={tile.value}>
+              <dd className="truncate text-xs text-slate-100 sm:text-sm" title={tile.value}>
                 {tile.value}
               </dd>
             </div>
@@ -260,7 +260,27 @@ export function CapabilitiesPage() {
     <Tabs
       label="Capabilities"
       tabs={[
-        { id: 'device', label: 'This device', content: deviceTab },
+        {
+          id: 'device',
+          label: (
+            <span className="inline-flex items-center gap-1.5">
+              This device
+              {device && (
+                <span
+                  className="inline-flex"
+                  data-testid={device.mobile ? 'device-phone' : 'device-desktop'}
+                  title={device.mobile ? 'A phone or tablet' : 'A desktop or laptop'}
+                >
+                  <PropertyGlyph
+                    icon={device.mobile ? 'phone' : 'desktop'}
+                    className="size-3.5 text-slate-400"
+                  />
+                </span>
+              )}
+            </span>
+          ),
+          content: deviceTab,
+        },
         { id: 'probes', label: 'Probes', content: probesTab },
       ]}
     />

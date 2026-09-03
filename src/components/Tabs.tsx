@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from 'react';
 
 export interface TabSpec {
   id: string;
-  label: string;
+  label: ReactNode;
   content: ReactNode;
 }
 

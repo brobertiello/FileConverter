@@ -440,3 +440,22 @@ essentially done, which read as the modal snapping to its full height. It now fa
 10 px. The Capabilities device tab keeps the machine's facts in one card and gives the measured
 encode timings their own "Speed" section, with the Measure button beside them rather than in
 the tab's header.
+
+## D49 — Hover cards for the converters, a paste button, and a mobile pass
+
+The Converters tab listed every input and output format on every card, which was too much to
+read at once. Each card now shows a glyph, the name, the engine and "10 in · 7 out"; the format
+lists sit in a card that appears underneath on hover or keyboard focus (`usePopover` and
+`Popover`, shared with `InfoTip`) and stay in the accessibility tree through
+`aria-describedby`. The "This device" tab carries a phone or desktop glyph from the probe.
+
+The drop zone gained a clipboard button beside "paste from your clipboard": it reads media
+through the asynchronous Clipboard API (a click is required for that), names the file
+`pasted-<time>`, and explains itself when the clipboard holds no media or the browser refuses.
+Keyboard paste keeps working through the page-wide listener.
+
+A pass over every page and modal tab at phone width settled a few things: the paste icon stays
+glued to its word, the format-map header keeps its info icon on the same row while its text
+wraps, the "Formats & defaults" tab shortens to "Formats" so the strip stays one line tall, the
+overview cards put the icon beside the title instead of above it, the device tiles use a smaller
+value size so single words are not truncated, and the drop zone's top padding shrinks.
