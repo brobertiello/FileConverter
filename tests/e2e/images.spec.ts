@@ -318,9 +318,19 @@ test.describe('pages', () => {
     const caps = page.getByTestId('modal-capabilities');
     await expect(caps).toBeVisible();
     await expect(caps.getByTestId('device-stats')).toBeVisible();
+    // Info icons explain things in place, inside the modal's top layer too.
+    await caps.getByTestId('info-measure').hover();
+    await expect(page.getByRole('tooltip')).toContainText('Nothing is uploaded');
     await caps.getByTestId('modal-close').click();
     await expect(caps).toBeHidden();
     await expect(page.getByTestId('drop-zone')).toBeVisible();
+
+    await page.getByTestId('info-experimental').hover();
+    await expect(page.getByRole('tooltip')).toContainText('remembered on this device');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await page.getByTestId('info-experimental').focus();
+    await expect(page.getByRole('tooltip')).toBeVisible();
   });
 
   test('capabilities page probes the main thread and a worker', async ({ page }) => {
@@ -368,5 +378,18 @@ test.describe('pages', () => {
     await page.getByTestId('experimental-switch').check();
     await expect(chip('image/svg+xml')).toHaveAttribute('data-state', 'target');
     await expect(chip('image/svg+xml')).toHaveAttribute('data-experimental', 'true');
+
+    // The map folds away to nothing (and remembers it), then opens again.
+    const explorer = page.getByTestId('format-explorer');
+    await page.getByTestId('formats-toggle').click();
+    await expect(explorer).toHaveAttribute('data-open', 'false');
+    await expect(page.getByTestId('formats-map')).toHaveCSS('height', '0px');
+    await expect(explorer).toContainText('open to see what each can become');
+    await page.reload();
+    await expect(page.getByTestId('format-explorer')).toHaveAttribute('data-open', 'false');
+    await expect(page.getByTestId('formats-map')).toHaveCSS('height', '0px');
+    await page.getByTestId('formats-toggle').click();
+    await expect(chip('image/png')).toBeVisible();
+    await expect(page.getByTestId('formats-map')).not.toHaveCSS('height', '0px');
   });
 });

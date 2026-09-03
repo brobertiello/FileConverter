@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { PropertyGlyph, type GlyphName } from '../components/icons';
+import { HELP } from '../components/help';
+import { InfoTip } from '../components/InfoTip';
 import { ProbesGrid } from '../components/ProbesGrid';
 import { ChipsSkeleton, DeviceSkeleton } from '../components/Skeletons';
 import { Tabs } from '../components/Tabs';
@@ -122,14 +124,16 @@ export function CapabilitiesPage() {
   const deviceTab = device ? (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-400">Only what changes a conversion.</p>
+        <p className="flex items-center gap-2 text-sm text-slate-400">
+          Only what changes a conversion.
+          <InfoTip text={HELP.measure} label="What measuring does" testId="info-measure" />
+        </p>
         <button
           type="button"
           className="btn-outline"
           data-testid="measure-button"
           onClick={() => void measure()}
           disabled={measuring === 'running'}
-          title="Encodes a few synthetic frames and one picture in a worker. A few seconds of CPU, nothing sent."
         >
           {measuring === 'running' ? 'Measuring…' : measured ? 'Measure again' : 'Measure speed'}
         </button>

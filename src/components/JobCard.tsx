@@ -7,6 +7,8 @@ import { cancelJob, registry, runJob, selectTarget } from '../core/run';
 import type { ConvertPhase, MimeType } from '../core/types';
 import { useJobs, type Job, type JobStatus } from '../store/jobs';
 import { AutoHeight } from './AutoHeight';
+import { HELP } from './help';
+import { InfoTip } from './InfoTip';
 import { OptionsDrawer } from './OptionsDrawer';
 import { formatSeconds, summarizeOptions } from './optionsSummary';
 
@@ -266,6 +268,19 @@ export function JobCard({ job }: { job: Job }) {
                 </option>
               ))}
             </select>
+            {job.target &&
+              job.detection?.mime &&
+              isExperimentalPair(
+                registry,
+                { input: job.detection.mime, output: job.target },
+                { kind: job.parts ? 'sequence' : 'file' }
+              ) && (
+                <InfoTip
+                  text={HELP.targetExperimental}
+                  label="About this experimental conversion"
+                  testId="info-target"
+                />
+              )}
             <button
               type="button"
               data-testid="convert-button"

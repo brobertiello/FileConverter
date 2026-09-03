@@ -1,6 +1,8 @@
 import { setExperimental } from '../core/run';
 import { useJobs } from '../store/jobs';
+import { HELP } from './help';
 import { PropertyGlyph } from './icons';
+import { InfoTip } from './InfoTip';
 
 /**
  * Offers the experimental conversions: contact sheets, waveforms and spectrograms, image
@@ -11,7 +13,6 @@ export function ExperimentalSwitch({ className = '' }: { className?: string }) {
   return (
     <label
       className={`flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-300 select-none ${className}`}
-      title="Also offer the conversions still being explored: contact sheets, waveform and spectrogram pictures, image sequences to video"
     >
       <input
         type="checkbox"
@@ -26,6 +27,11 @@ export function ExperimentalSwitch({ className = '' }: { className?: string }) {
         <PropertyGlyph icon="flask" className="size-3.5 text-violet-300" />
         Experimental
       </span>
+      <InfoTip
+        text={HELP.experimental}
+        label="What the experimental switch does"
+        testId="info-experimental"
+      />
     </label>
   );
 }

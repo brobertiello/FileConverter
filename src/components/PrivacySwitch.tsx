@@ -1,14 +1,13 @@
 import { useJobs } from '../store/jobs';
+import { HELP } from './help';
+import { InfoTip } from './InfoTip';
 
 /** The global "strip all metadata" override (handoff §6). Wins over every per-file option. */
 export function PrivacySwitch() {
   const stripAll = useJobs((state) => state.settings.stripAllMetadata);
   const setSettings = useJobs((state) => state.setSettings);
   return (
-    <label
-      className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-300 select-none"
-      title="Force every conversion to drop EXIF, GPS, tags and other metadata"
-    >
+    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-300 select-none">
       <input
         type="checkbox"
         role="switch"
@@ -21,6 +20,11 @@ export function PrivacySwitch() {
       <span>
         Strip <span className="hidden sm:inline">all </span>metadata
       </span>
+      <InfoTip
+        text={HELP.stripAll}
+        label="What stripping all metadata does"
+        testId="info-strip-all"
+      />
     </label>
   );
 }

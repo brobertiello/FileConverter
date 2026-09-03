@@ -19,6 +19,8 @@ import { DEFAULT_JPEG_QUALITY } from '../handlers/image/shared/encoders/jpeg';
 import { DEFAULT_WEBP_QUALITY } from '../handlers/image/shared/encoders/webp';
 import { attachBackground } from '../core/run';
 import { useJobs, type Job } from '../store/jobs';
+import { HELP } from './help';
+import { InfoTip } from './InfoTip';
 import { PropertiesPanel } from './PropertiesPanel';
 import {
   AUDIO_BITRATES,
@@ -68,26 +70,52 @@ const IMAGE_SIZE_PRESETS: Array<{ label: string; width: number; height: number }
 ];
 
 /** A labelled control: the label text sits above the field. */
-function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
+function Field({
+  label,
+  info,
+  children,
+}: {
+  label: ReactNode;
+  /** Shown behind a small "i" at the top right of the field. */
+  info?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <label className="flex flex-col gap-1 text-slate-300">
-      <span className="text-xs font-medium text-slate-400">{label}</span>
+      <span className="flex items-center justify-between gap-2 text-xs font-medium text-slate-400">
+        <span className="min-w-0 flex-1">{label}</span>
+        {info && <InfoTip text={info} />}
+      </span>
       {children}
     </label>
   );
 }
 
-function Check({ label, children }: { label: ReactNode; children: ReactNode }) {
+function Check({
+  label,
+  info,
+  children,
+}: {
+  label: ReactNode;
+  info?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <label className="flex items-center gap-2 self-end py-1 text-slate-300">
       {children}
-      <span>{label}</span>
+      <span className="min-w-0 flex-1">{label}</span>
+      {info && <InfoTip text={info} />}
     </label>
   );
 }
 
-function GroupLabel({ children }: { children: ReactNode }) {
-  return <p className="section-label pt-1 sm:col-span-2">{children}</p>;
+function GroupLabel({ children, info }: { children: ReactNode; info?: ReactNode }) {
+  return (
+    <p className="section-label flex items-center justify-between gap-2 pt-1 sm:col-span-2">
+      <span>{children}</span>
+      {info && <InfoTip text={info} className="normal-case tracking-normal" />}
+    </p>
+  );
 }
 
 function Note({ children }: { children: ReactNode }) {
@@ -198,8 +226,10 @@ export function OptionsDrawer({ job }: { job: Job }) {
     >
       {isVideoTarget && (
         <>
-          <GroupLabel>Video</GroupLabel>
-          <Field label="Video codec">
+          <GroupLabel info={isSynthVideo ? HELP.group.videoDrawn : HELP.group.video}>
+            Video
+          </GroupLabel>
+          <Field label="Video codec" info={HELP.field.codec}>
             <select
               className="field"
               data-testid="video-codec"
@@ -221,7 +251,10 @@ export function OptionsDrawer({ job }: { job: Job }) {
             </select>
           </Field>
           {!isSynthVideo && (
-            <Check label="Re-encode video (choose quality, size, frame rate)">
+            <Check
+              label="Re-encode video (choose quality, size, frame rate)"
+              info={HELP.field.reencode}
+            >
               <input
                 type="checkbox"
                 className="checkbox"
@@ -251,6 +284,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
                     </span>
                   </span>
                 }
+                info={HELP.field.quality}
               >
                 <input
                   type="range"
@@ -263,7 +297,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
                   onChange={(e) => set({ quality: Number(e.target.value) / 100 })}
                 />
               </Field>
-              <Field label="Bitrate override (kbps, optional)">
+              <Field label="Bitrate override (kbps, optional)" info={HELP.field.bitrate}>
                 <input
                   type="number"
                   min={50}
@@ -274,7 +308,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
                 />
               </Field>
               {!isSynthVideo && (
-                <Field label="Frame rate cap (fps, optional)">
+                <Field label="Frame rate cap (fps, optional)" info={HELP.field.frameRate}>
                   <input
                     type="number"
                     min={1}
@@ -305,8 +339,8 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {isAudioToVideo && (
         <>
-          <GroupLabel>Picture</GroupLabel>
-          <Field label="What to show">
+          <GroupLabel info={HELP.group.still}>Picture</GroupLabel>
+          <Field label="What to show" info={HELP.field.stillSource}>
             <select
               className="field"
               data-testid="still-source"
@@ -336,7 +370,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
             </Field>
           )}
           {stillSource !== 'color' && (
-            <Field label="Fit">
+            <Field label="Fit" info={HELP.field.fit}>
               <select
                 className="field"
                 data-testid="still-fit"
@@ -356,7 +390,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
               </select>
             </Field>
           )}
-          <Field label="Frame size">
+          <Field label="Frame size" info={HELP.field.framePreset}>
             <select
               className="field"
               data-testid="frame-preset"
@@ -379,7 +413,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
               <option value="vertical">1080×1920, vertical</option>
             </select>
           </Field>
-          <Check label="Write the title and artist onto the picture">
+          <Check label="Write the title and artist onto the picture" info={HELP.field.titleOverlay}>
             <input
               type="checkbox"
               className="checkbox"
@@ -407,8 +441,8 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {isAnimatedToVideo && (
         <>
-          <GroupLabel>Animation</GroupLabel>
-          <Field label="Play">
+          <GroupLabel info={HELP.group.animation}>Animation</GroupLabel>
+          <Field label="Play" info={HELP.field.repeat}>
             <select
               className="field"
               data-testid="repeat-select"
@@ -431,7 +465,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
               <option value="min-30">Repeat until at least 30 s</option>
             </select>
           </Field>
-          <Field label="Behind transparent areas">
+          <Field label="Behind transparent areas" info={HELP.field.background}>
             <span className="flex items-center gap-2">
               <input
                 type="color"
@@ -450,9 +484,9 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {isAudioTarget && (
         <>
-          <GroupLabel>Audio</GroupLabel>
+          <GroupLabel info={HELP.group.audio}>Audio</GroupLabel>
           {LOSSY_AUDIO_TARGETS.has(target) && (
-            <Field label="Bitrate">
+            <Field label="Bitrate" info={HELP.field.audioBitrate}>
               <select
                 className="field"
                 data-testid="audio-bitrate"
@@ -468,7 +502,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
             </Field>
           )}
           {PCM_TARGETS.has(target) && (
-            <Field label="Sample format">
+            <Field label="Sample format" info={HELP.field.pcm}>
               <select
                 className="field"
                 data-testid="pcm-format"
@@ -484,7 +518,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
               </select>
             </Field>
           )}
-          <Field label="Sample rate">
+          <Field label="Sample rate" info={HELP.field.sampleRate}>
             <select
               className="field"
               data-testid="sample-rate"
@@ -521,7 +555,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {isGifFromVideo && (
         <>
-          <GroupLabel>GIF</GroupLabel>
+          <GroupLabel info={HELP.group.gif}>GIF</GroupLabel>
           <Field label="Frames per second">
             <input
               type="number"
@@ -538,7 +572,10 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {isTimeBased && (
         <div className="flex flex-col gap-1 text-slate-300">
-          <span className="text-xs font-medium text-slate-400">Trim (seconds)</span>
+          <span className="flex items-center justify-between gap-2 text-xs font-medium text-slate-400">
+            <span>Trim (seconds)</span>
+            <InfoTip text={HELP.field.trim} />
+          </span>
           <div className="flex items-center gap-2">
             <input
               type="number"
@@ -569,9 +606,9 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {isFrameGrab && (
         <>
-          <GroupLabel>Frame</GroupLabel>
+          <GroupLabel info={HELP.group.frame}>Frame</GroupLabel>
           {(experimental || isSheet) && (
-            <Field label="What to make">
+            <Field label="What to make" info={HELP.field.frameMode}>
               <select
                 className="field"
                 data-testid="frame-mode"
@@ -697,7 +734,10 @@ export function OptionsDrawer({ job }: { job: Job }) {
                   onChange={(e) => setSheet({ header: e.target.checked ? undefined : false })}
                 />
               </Check>
-              <Check label="Nearest keyframes only (faster, less even)">
+              <Check
+                label="Nearest keyframes only (faster, less even)"
+                info={HELP.field.keyframesOnly}
+              >
                 <input
                   type="checkbox"
                   className="checkbox"
@@ -726,8 +766,8 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {isSequence && (
         <>
-          <GroupLabel>Sequence</GroupLabel>
-          <Field label="Order">
+          <GroupLabel info={HELP.group.sequence}>Sequence</GroupLabel>
+          <Field label="Order" info={HELP.field.sequenceOrder}>
             <select
               className="field"
               data-testid="sequence-order"
@@ -746,7 +786,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
               <option value="added">As added</option>
             </select>
           </Field>
-          <Field label="Mode">
+          <Field label="Mode" info={HELP.field.sequenceMode}>
             <select
               className="field"
               data-testid="sequence-mode"
@@ -798,7 +838,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
               />
             </Check>
           )}
-          <Field label="Fit">
+          <Field label="Fit" info={HELP.field.fit}>
             <select
               className="field"
               data-testid="sequence-fit"
@@ -811,7 +851,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
               <option value="cover">Fill the frame (crop)</option>
             </select>
           </Field>
-          <Field label="Frame size">
+          <Field label="Frame size" info={HELP.field.framePreset}>
             <select
               className="field"
               data-testid="frame-preset"
@@ -850,8 +890,8 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {isAudioPicture && (
         <>
-          <GroupLabel>Picture</GroupLabel>
-          <Field label="Kind">
+          <GroupLabel info={HELP.group.audioPicture}>Picture</GroupLabel>
+          <Field label="Kind" info={HELP.field.pictureKind}>
             <select
               className="field"
               data-testid="audio-image"
@@ -864,7 +904,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
               {target !== 'image/svg+xml' && <option value="spectrogram">Spectrogram</option>}
             </select>
           </Field>
-          <Field label="Size (px)">
+          <Field label="Size (px)" info={HELP.field.imageSize}>
             <span className="flex items-center gap-2">
               <input
                 type="number"
@@ -927,7 +967,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
                   <option value="line">Outline</option>
                 </select>
               </Field>
-              <Field label="Channels">
+              <Field label="Channels" info={HELP.field.channels}>
                 <select
                   className="field"
                   data-testid="waveform-channels"
@@ -981,7 +1021,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
                   </label>
                 </span>
               </Field>
-              <Check label="Scale the loudest peak to the full height">
+              <Check label="Scale the loudest peak to the full height" info={HELP.field.normalize}>
                 <input
                   type="checkbox"
                   className="checkbox"
@@ -992,7 +1032,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
             </>
           ) : (
             <>
-              <Field label="Window">
+              <Field label="Window" info={HELP.field.window}>
                 <select
                   className="field"
                   data-testid="spectrogram-window"
@@ -1011,7 +1051,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
                   <option value={4096}>4096 samples (sharper in pitch)</option>
                 </select>
               </Field>
-              <Field label="Colours">
+              <Field label="Colours" info={HELP.field.colorMap}>
                 <select
                   className="field"
                   data-testid="spectrogram-colors"
@@ -1030,7 +1070,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
                   <option value="gray">Greyscale</option>
                 </select>
               </Field>
-              <Check label="Logarithmic frequency axis">
+              <Check label="Logarithmic frequency axis" info={HELP.field.logFrequency}>
                 <input
                   type="checkbox"
                   className="checkbox"
@@ -1045,7 +1085,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
         </>
       )}
 
-      {isImageTarget && !isAudioPicture && <GroupLabel>Image</GroupLabel>}
+      {isImageTarget && !isAudioPicture && <GroupLabel info={HELP.group.image}>Image</GroupLabel>}
 
       {!isVideoTarget && LOSSY_TARGETS.has(target) && (
         <Field
@@ -1057,6 +1097,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
               </span>
             </span>
           }
+          info={HELP.field.quality}
         >
           <input
             type="range"
@@ -1072,7 +1113,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
       )}
 
       {LOSSLESS_CAPABLE.has(target) && (
-        <Check label="Lossless">
+        <Check label="Lossless" info={HELP.field.lossless}>
           <input
             type="checkbox"
             className="checkbox"
@@ -1083,7 +1124,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
       )}
 
       {EFFORT_CAPABLE.has(target) && (
-        <Field label="Effort">
+        <Field label="Effort" info={HELP.field.effort}>
           <select
             className="field"
             value={options.effort ?? 'balanced'}
@@ -1097,7 +1138,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
       )}
 
       {input === 'image/svg+xml' && (
-        <Field label="Render width (px)">
+        <Field label="Render width (px)" info={HELP.field.rasterWidth}>
           <input
             type="number"
             min={1}
@@ -1113,9 +1154,12 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {showResize && (
         <div className="flex flex-col gap-1 text-slate-300">
-          <label htmlFor={idFor('resize')} className="text-xs font-medium text-slate-400">
-            Resize
-          </label>
+          <span className="flex items-center justify-between gap-2">
+            <label htmlFor={idFor('resize')} className="text-xs font-medium text-slate-400">
+              Resize
+            </label>
+            <InfoTip text={HELP.field.resize} />
+          </span>
           <select
             id={idFor('resize')}
             className="field"
@@ -1185,7 +1229,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
       )}
 
       {NEEDS_BACKGROUND.has(target) && !isGifFromVideo && !isFrameGrab && !isSequence && (
-        <Field label="Background for transparent areas">
+        <Field label="Background for transparent areas" info={HELP.field.background}>
           <span className="flex items-center gap-2">
             <input
               type="color"
@@ -1202,7 +1246,10 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {target === 'image/x-icon' && (
         <fieldset className="flex flex-col gap-1 text-slate-300 sm:col-span-2">
-          <legend className="text-xs font-medium text-slate-400">Icon sizes</legend>
+          <legend className="flex items-center gap-2 text-xs font-medium text-slate-400">
+            Icon sizes
+            <InfoTip text={HELP.field.icoSizes} />
+          </legend>
           <div className="flex flex-wrap gap-3 pt-1">
             {ICO_SIZE_CHOICES.map((size) => {
               const chosen = options.icoSizes ?? DEFAULT_ICO_SIZES;

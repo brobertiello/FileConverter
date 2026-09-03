@@ -13,7 +13,9 @@ import { planCandidates } from '../core/planner';
 import { registry } from '../core/run';
 import type { ConvertOptions } from '../core/types';
 import { useJobs, type Job } from '../store/jobs';
+import { HELP } from './help';
 import { PropertyGlyph } from './icons';
+import { InfoTip } from './InfoTip';
 import { compact } from './optionsSummary';
 
 const TOGGLE_TEST_IDS: Record<ToggleKey, string> = {
@@ -90,11 +92,12 @@ export function PropertiesPanel({ job }: { job: Job }) {
 
   return (
     <div className="sm:col-span-2" data-testid="properties-panel">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="section-label">Properties and metadata</p>
-        <p className="text-xs text-slate-500">
+        <span className="flex items-center gap-2 text-xs text-slate-500">
           {labelForMime(input)} → {labelForMime(target)}
-        </p>
+          <InfoTip text={HELP.properties} label="How to read this table" testId="info-properties" />
+        </span>
       </div>
 
       {job.facts === null && (

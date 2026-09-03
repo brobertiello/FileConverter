@@ -412,3 +412,24 @@ The M4A fixture also exposed that an MP4 container with no video track is detect
 (the bytes cannot say otherwise), which routed it to the video remux and, failing that, ffmpeg.
 When the probe finds no video track in an MP4 or MOV it re-classifies the job as M4A: audio
 targets, plus audio → video. WebM and MKV wait for an audio MIME of their own.
+
+## D48 — Three bands on the page, a foldable map, and an "i" wherever a control needs a why
+
+Brandon asked (2026-09-03) for the format map to stick to the bottom when the viewport is
+taller than the content, the introduction to stay at the top, and the drop zone to sit in the
+middle. The page is now three flex bands: the hero, a `flex-1 justify-center` band with the
+drop zone and the files, and the map with `mt-auto`. Anything that animates its own height (a
+drawer, the map folding) moves the middle band frame by frame through the flex layout; adding
+or removing a card re-renders the page so the drop zone's `layout="position"` glides instead
+of jumping.
+
+The map folds behind a chevron and remembers it in `localStorage`. It stays mounted at zero
+height when folded (`inert`, `aria-hidden`): unmounting it after the animation also removed
+the gap above it, which read as a snap on the last frame.
+
+Every control whose effect or limit is not obvious carries a small "i" at its top right
+(`InfoTip`): hover or focus shows a bubble, tap toggles it, Escape and scrolling close it. The
+bubble is portalled into the nearest `<dialog>` or the body with fixed positioning, so neither a
+card's clipped height nor a modal's top layer can hide it, and the text is always reachable
+through `aria-describedby`. The texts live in `src/components/help.ts` and are written for the
+person using the page, not for whoever maintains it: no planner, worker or codec-API talk.

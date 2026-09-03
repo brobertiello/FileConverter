@@ -4,7 +4,9 @@ import { downloadBlob, zipResults } from '../core/download';
 import { formatForMime } from '../core/formats';
 import { createSequence, runAll } from '../core/run';
 import { useJobs } from '../store/jobs';
+import { HELP } from './help';
 import { PropertyGlyph } from './icons';
+import { InfoTip } from './InfoTip';
 import { JobCard } from './JobCard';
 import { PrivacySwitch } from './PrivacySwitch';
 
@@ -90,21 +92,25 @@ export function JobList() {
           <div className="flex flex-wrap gap-2">
             <AnimatePresence initial={false}>
               {experimental && sequenceable.length >= 2 && (
-                <motion.button
+                <motion.span
                   key="make-sequence"
                   initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.95 }}
                   transition={{ duration: 0.15 }}
-                  type="button"
-                  data-testid="make-sequence"
-                  onClick={() => void createSequence(sequenceable.map((job) => job.id))}
-                  className="btn-outline"
-                  title="Fold these images into one job that becomes a timelapse, a slideshow or an animated GIF"
+                  className="inline-flex items-center gap-1.5"
                 >
-                  <PropertyGlyph icon="flask" className="size-4 text-violet-300" />
-                  Combine {sequenceable.length} images into a video
-                </motion.button>
+                  <button
+                    type="button"
+                    data-testid="make-sequence"
+                    onClick={() => void createSequence(sequenceable.map((job) => job.id))}
+                    className="btn-outline"
+                  >
+                    <PropertyGlyph icon="flask" className="size-4 text-violet-300" />
+                    Combine {sequenceable.length} images into a video
+                  </button>
+                  <InfoTip text={HELP.combineImages} label="What combining does" />
+                </motion.span>
               )}
               {done.length >= 2 && (
                 <motion.button
