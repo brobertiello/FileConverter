@@ -6,17 +6,21 @@ export function PrivacySwitch() {
   const setSettings = useJobs((state) => state.setSettings);
   return (
     <label
-      className="flex cursor-pointer items-center gap-2 text-xs text-slate-300"
-      title="Force every conversion to drop EXIF, GPS and other metadata"
+      className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-300 select-none"
+      title="Force every conversion to drop EXIF, GPS, tags and other metadata"
     >
       <input
         type="checkbox"
+        role="switch"
+        aria-checked={stripAll}
         data-testid="privacy-switch"
         checked={stripAll}
         onChange={(event) => setSettings({ stripAllMetadata: event.target.checked })}
-        className="accent-sky-400"
+        className="switch"
       />
-      Strip all metadata
+      <span>
+        Strip <span className="hidden sm:inline">all </span>metadata
+      </span>
     </label>
   );
 }

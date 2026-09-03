@@ -120,3 +120,25 @@ proxy container on the droplet that owns ports 80/443 and TLS, with sites discov
 Migrating this repo then means: delete `deploy/nginx/` and the nginx step in the workflow, add the
 network and labels to the two compose files. Everything else stays. Until the new site exists,
 the per-site host nginx file is the pragmatic choice because it works with the droplet as it is.
+
+## Go-live checklist (what is left after phase 5)
+
+Everything in the repository is ready: the image builds from the Dockerfile, the container nginx
+serves the isolation headers plus `no-cache` for `index.html`, `sw.js` and the manifest, the host
+nginx configs in `deploy/nginx/` proxy both names, and the workflow builds, pushes and deploys on
+`main` and `staging`. The remaining steps need the droplet and the GitHub settings:
+
+1. On the droplet: create the deploy user (docker group, the nginx sudoers rule from above) and an
+   SSH key pair whose public half goes into its `authorized_keys`.
+2. DNS: `A`/`AAAA` records for `convert` and `staging.convert` pointing at the droplet.
+3. Certificate: `sudo certbot --nginx -d convert.brobertiello.com -d staging.convert.brobertiello.com`
+   (one certificate covers both; the host configs expect that path).
+4. GitHub → Settings → Secrets and variables → Actions: secrets `DEPLOY_HOST`, `DEPLOY_USER`,
+   `DEPLOY_SSH_KEY`; variable `DEPLOY_ENABLED=true`.
+5. `git push origin main:staging` and watch the run: build → deploy → the header smoke check.
+6. In a browser: the trust pill says "multithreaded", the capabilities page reports cross-origin
+   isolation, a HEIC converts, and after one visit the site loads with the network off.
+7. Merge to `main` (or push) for production.
+
+Rollback: re-run the last green deploy from the Actions tab, or on the droplet
+`IMAGE_TAG=<previous> docker compose up -d` in the site directory.

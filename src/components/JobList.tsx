@@ -14,7 +14,18 @@ export function JobList() {
 
   if (jobs.length === 0 && notices.length === 0) return null;
   const readyCount = jobs.filter((job) => job.status === 'ready').length;
+  const busyCount = jobs.filter(
+    (job) => job.status === 'running' || job.status === 'queued'
+  ).length;
+  const failedCount = jobs.filter((job) => job.status === 'failed').length;
   const done = jobs.filter((job) => job.status === 'done' && job.result);
+
+  const announcement =
+    jobs.length === 0
+      ? ''
+      : busyCount > 0
+        ? `${busyCount} of ${jobs.length} converting…`
+        : `${done.length} of ${jobs.length} converted${failedCount ? `, ${failedCount} failed` : ''}.`;
 
   const downloadAll = async () => {
     setZipping(true);
@@ -27,38 +38,46 @@ export function JobList() {
   };
 
   return (
-    <section className="flex flex-col gap-3" data-testid="job-list">
-      {notices.map((notice) => (
-        <p
-          key={notice.id}
-          className="flex items-center justify-between gap-3 rounded-md border border-slate-700 bg-slate-900/60 px-3 py-2 text-sm text-slate-300"
-          data-testid="notice"
-        >
-          <span>{notice.text}</span>
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => dismissNotice(notice.id)}
-            aria-label="Dismiss"
+    <section className="flex flex-col gap-3" data-testid="job-list" aria-label="Files">
+      <AnimatePresence initial={false}>
+        {notices.map((notice) => (
+          <p
+            key={notice.id}
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-xl border border-amber-400/20 bg-amber-400/10 px-3.5 py-2 text-sm text-amber-100"
+            data-testid="notice"
           >
-            ×
-          </button>
-        </p>
-      ))}
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              className="btn-icon text-amber-200 hover:bg-amber-400/20 hover:text-white"
+              onClick={() => dismissNotice(notice.id)}
+              aria-label="Dismiss"
+            >
+              ×
+            </button>
+          </p>
+        ))}
+      </AnimatePresence>
+
+      <p className="sr-only" aria-live="polite">
+        {announcement}
+      </p>
 
       {jobs.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium text-slate-300">
             {jobs.length} {jobs.length === 1 ? 'file' : 'files'}
+            {done.length > 0 && <span className="text-slate-500"> · {done.length} done</span>}
           </h3>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {done.length >= 2 && (
               <button
                 type="button"
                 data-testid="download-all"
                 onClick={() => void downloadAll()}
                 disabled={zipping}
-                className="btn-primary"
+                className="btn-outline"
               >
                 {zipping ? 'Zipping…' : `Download all (${done.length}) as ZIP`}
               </button>

@@ -232,3 +232,42 @@ palette GIFs, LAME MP3, Vorbis OGG) and keeps the pure argument builder small en
 exhaustively. AV1 is refused outright (libaom is not in the core) and so is VP9: libvpx's VP9 encoder
 crashes or hangs in this wasm build whatever the thread count, so WebM gets VP8 here, with a
 warning. H.265 and AAC honour the same legal gates as everywhere else.
+
+## D32 — Offline through a hand-written service worker
+
+The app shell (index.html and the scripts and styles it references) is precached at install
+under a cache named after the shell's content hash, so a deploy produces a fresh cache and the
+old one is deleted on activation. Everything under `/assets/` is content hashed and immutable, so
+it is served cache-first and cached on first use: codec chunks and the ffmpeg cores are cached
+when a conversion needs them, never up front (65 MB of cores would be a poor welcome).
+Navigations are network-first with the cached shell as the offline fallback, and the cached shell
+keeps its COOP/COEP headers so `crossOriginIsolated` survives offline. No Workbox: the policy is
+four functions in `src/sw/strategy.ts` with unit tests, and `src/sw/service.worker.ts` is built by
+a small Vite plugin into `dist/sw.js`, because a service worker needs an unhashed root-scope URL.
+The Playwright suites block service workers (their request mocks must stay in charge);
+`pwa.spec.ts` opts back in and proves the app loads and converts with every request aborted.
+
+## D33 — Name and domain
+
+"Convert" at convert.brobertiello.com (Brandon, 2026-09-03): plain, descriptive, and already what
+the deploy files assumed. The PWA manifest, titles and docs use it.
+
+## D34 — Legal gate defaults confirmed
+
+HEVC and AAC encode stay on, HEIC encode stays off (Brandon, 2026-09-03). Each is a one-line
+switch in `src/config/legal.ts`.
+
+## D35 — Two ffmpeg manifests, one handler
+
+The planner pairs every input of a manifest with every output, so a single ffmpeg manifest
+offered MP4 (and GIF) for an MP3 input, a job ffmpeg would refuse for want of a picture. The
+manifest is split by input category: video inputs reach every output, audio inputs only the audio
+ones. Both load the same handler module and the same core.
+
+## D36 — Design stays standalone and dark
+
+Brandon chose to polish the existing dark look rather than add a light theme or wait for the new
+site's visual language (2026-09-03). The pass added a small design system in `src/index.css`
+(button, field, card, pill and switch classes), status pills and phase progress on job cards, a
+grouped options drawer, format hints on the empty state, a mobile header that no longer wraps,
+keyboard focus rings, a skip link, live-region announcements and reduced-motion support.

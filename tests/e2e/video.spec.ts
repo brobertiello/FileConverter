@@ -96,7 +96,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('video conversions', () => {
-  test('MOV → MP4 copies the streams and keeps the rotation', async ({ page }) => {
+  test('MOV → MP4 copies the streams and keeps the rotation @webkit', async ({ page }) => {
     const out = await convert(page, 'clip-rotated.mov', 'video/mp4');
     expect(out.handler).toBe('mediabunny-remux');
     expect(out.warnings.join(' ')).toContain('Streams copied without re-encoding');

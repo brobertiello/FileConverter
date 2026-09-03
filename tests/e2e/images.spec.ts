@@ -56,8 +56,15 @@ async function convert(
     page.evaluate(
       async ({ url, points }) => {
         const bitmap = await createImageBitmap(await (await fetch(url)).blob());
-        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const ctx = canvas.getContext('2d')!;
+        // Some WebKit builds have no OffscreenCanvas; a DOM canvas reads pixels just as well.
+        const canvas =
+          typeof OffscreenCanvas !== 'undefined'
+            ? new OffscreenCanvas(bitmap.width, bitmap.height)
+            : Object.assign(document.createElement('canvas'), {
+                width: bitmap.width,
+                height: bitmap.height,
+              });
+        const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
         ctx.drawImage(bitmap, 0, 0);
         return {
           width: bitmap.width,
@@ -96,7 +103,7 @@ test.describe('image conversions', () => {
     expect(near(pixels[1]!, [255, 255, 255])).toBe(true); // transparent corner filled with white
   });
 
-  test('PNG → WebP keeps transparency', async ({ page }) => {
+  test('PNG → WebP keeps transparency @webkit', async ({ page }) => {
     const out = await convert(page, 'pattern.png', 'image/webp');
     expect(magic(out.bytes, 0, 'RIFF') && magic(out.bytes, 8, 'WEBP')).toBe(true);
     const { pixels } = await out.probe([[33, 25]]);

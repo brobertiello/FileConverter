@@ -173,6 +173,8 @@ outputs only ffmpeg writes here (OGG Vorbis, AVI).
   (`?url` imports keep the core's `import.meta.url` semantics); the multithreaded one loads when
   `crossOriginIsolated`, the single-threaded one otherwise. The assets are streamed through the
   HTTP cache first so the "loading" phase shows real download progress.
+- Two manifests share the handler (D35): `ffmpeg-wasm` for video inputs, which reach every
+  output, and `ffmpeg-wasm-audio` for audio inputs, which reach only audio outputs.
 - `handler.ts` gates on size before anything loads (refuse above 500 MB, warn above 200 MB),
   serialises jobs through a queue, writes the input into ffmpeg's in-memory FS, runs `exec`,
   reads the output back, and parses duration and output size from ffmpeg's own log. Cancelling
@@ -181,8 +183,20 @@ outputs only ffmpeg writes here (OGG Vorbis, AVI).
 - Codec threads are capped (`-threads`, at most 4): the multithreaded core pre-spawns a fixed pool
   of 32 pthread workers, and ffmpeg asking for more from a blocked thread deadlocks it (D29). libvpx is the exception and always runs single-threaded, and only as VP8: its VP9 encoder
   crashes or hangs in this build whatever the thread count.
+- The multithreaded core does not run under `npm run dev`: its pthread workers cannot import the
+  core through Vite's dev transforms. Use `npm run preview` (or the e2e suite) to exercise ffmpeg.
 - Debugging: set `localStorage['debug:ffmpeg'] = '1'` and ffmpeg's own log, plus the argv, is
   mirrored to the console. Failures always carry the last log lines in the error detail.
+
+## Offline (`src/sw/`)
+
+A hand-written service worker (D32). `strategy.ts` is pure and unit-tested: which requests to
+touch (same-origin GETs only), how to name the cache (a hash of the HTML shell, so each deploy
+gets its own), and which shell assets to precache. `service.worker.ts` applies it: cache-first for
+the immutable `/assets/` files (codec chunks and ffmpeg cores are cached on first use), network-first
+navigations that fall back to the cached shell, stale-while-revalidate for the manifest and icons.
+The Vite plugin in `vite.config.ts` builds it into `dist/sw.js` after the main bundle; `register.ts`
+registers it in production only and posts a notice when a newer build has taken over.
 
 ## Detection (`src/core/detect.ts`)
 

@@ -117,14 +117,18 @@ weakening the "fails loudly" rule.
 Acceptance met: AVI → MP4/MP3/GIF and WAV → OGG run in CI; oversize files are refused before the
 core loads. The thresholds still want tuning on real hardware (open question 3).
 
-## Phase 5 — Polish and launch
+## Phase 5 — Polish and launch (code done 2026-09-03; droplet steps pending)
 
-- Design pass (standalone for now; align with the new site's visual language when it exists),
-  mobile layout and memory warnings, keyboard and screen-reader pass.
-- PWA manifest + service worker for offline use after first load.
-- Full fixture set and a Playwright matrix per category, WebKit where feasible.
-- Performance notes for the portfolio write-up (mediabunny vs ffmpeg numbers on the same job).
-- DNS, cert, first staging deploy, then production at convert.brobertiello.com.
+- Design pass on the standalone dark look (D36): design-system classes, status pills, grouped
+  options drawer, format hints, mobile header, focus rings, skip link, live region, reduced
+  motion; large-file notice on phones.
+- PWA: manifest and icons (rendered by `tests/generate/make-icons.spec.ts`), service worker with
+  cache-on-use for codec chunks and the ffmpeg cores (D32), update notice, offline e2e.
+- Playwright: WebKit runs the smoke tests tagged `@webkit` in CI next to the full Chromium suite.
+- Performance notes in `docs/PERFORMANCE.md`.
+- Deploy: everything up to the droplet is prepared (image, nginx, workflow, checklist in
+  `docs/DEPLOYMENT.md`). Brandon runs the droplet steps and flips `DEPLOY_ENABLED`; the first push
+  to `staging` then deploys.
 
 ## Cheap extras (any time)
 
@@ -140,14 +144,13 @@ ZIP/GZIP via `fflate` (already a dependency), JSON/CSV/YAML, SRT ↔ VTT.
 
 ## Open questions (updated)
 
-1. **Name and domain.** `app.` is already taken by the habit tracker; `convert.brobertiello.com`
-   is wired into the deploy files as the proposal. Product name still needed ("Convert" is a placeholder).
+1. _(resolved 2026-09-03)_ **Name and domain.** "Convert" at `convert.brobertiello.com` (D33).
 2. **GPL vs LGPL ffmpeg core.** Default stays GPL core + AGPL-3.0 (as the handoff recommends).
 3. **Size thresholds.** Starting values are in `src/config/limits.ts` (ffmpeg warns at 200 MB
    and refuses at 500 MB); tune during phase 5 QA on real hardware.
 4. **Animated GIF/WebP.** Defaulting to v2; the pipeline warns and keeps the first frame.
-5. **Design direction.** Standalone for now (the current site is being replaced); revisit when the
-   new site's visual language exists. Tailwind keeps either path cheap.
-6. **Legal gate defaults.** HEVC and AAC encode are on, HEIC encode off. Confirm.
+5. _(resolved 2026-09-03)_ **Design direction.** Standalone dark look, polished in phase 5 (D36);
+   revisit only if the new site's visual language calls for it.
+6. _(resolved 2026-09-03)_ **Legal gate defaults.** HEVC and AAC encode on, HEIC encode off (D34).
 7. _(resolved 2026-09-02)_ **Repo home.** Independent private GitHub repo with its own GitHub
    Actions pipeline, deployed to the shared droplet; see `docs/DECISIONS.md` D1.

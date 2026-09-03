@@ -59,13 +59,18 @@ export function CapabilitiesPage() {
     <section className="flex flex-col gap-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="text-3xl font-semibold tracking-tight">Capabilities</h2>
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Capabilities</h2>
           <p className="mt-1 text-sm text-slate-400">
             What this browser can decode and encode, probed live on the main thread and inside a
             worker.
           </p>
         </div>
-        <button type="button" className="btn-ghost" onClick={() => void copy()} disabled={!report}>
+        <button
+          type="button"
+          className="btn-outline"
+          onClick={() => void copy()}
+          disabled={!report}
+        >
           {copied ? 'Copied' : 'Copy as JSON'}
         </button>
       </header>
@@ -80,7 +85,7 @@ export function CapabilitiesPage() {
           {report.workerError && (
             <p className="text-sm text-rose-300">Worker probe failed: {report.workerError}</p>
           )}
-          <div className="overflow-x-auto">
+          <div className="card overflow-x-auto px-4 py-2">
             <table className="w-full text-sm" data-testid="capabilities-table">
               <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
                 <tr>
@@ -92,7 +97,7 @@ export function CapabilitiesPage() {
               </thead>
               <tbody>
                 {report.main.map((c) => (
-                  <tr key={c.id} className="border-t border-slate-800">
+                  <tr key={c.id} className="border-t border-slate-800/80">
                     <td className="py-1 pr-4">{c.label}</td>
                     <td className="py-1 pr-4">{mark(c.supported)}</td>
                     <td className="py-1 pr-4">{mark(workerById.get(c.id)?.supported)}</td>
@@ -108,7 +113,7 @@ export function CapabilitiesPage() {
       )}
 
       <h3 className="mt-4 text-lg font-medium">Converters</h3>
-      <div className="overflow-x-auto">
+      <div className="card overflow-x-auto px-4 py-2">
         <table className="w-full text-sm">
           <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
             <tr>
@@ -121,7 +126,7 @@ export function CapabilitiesPage() {
           </thead>
           <tbody>
             {registry.all().map((m) => (
-              <tr key={m.id} className="border-t border-slate-800 align-top">
+              <tr key={m.id} className="border-t border-slate-800/80 align-top">
                 <td className="py-1 pr-4 font-mono text-xs">{m.id}</td>
                 <td className="py-1 pr-4">{m.strategy}</td>
                 <td className="py-1 pr-4">{m.runsOn ?? 'worker'}</td>

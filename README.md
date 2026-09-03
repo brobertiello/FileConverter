@@ -27,7 +27,11 @@ Phases 1 to 3 are complete.
   decline. Files above 500 MB are refused before the core even loads.
 - Batch download as ZIP, a capabilities page, and a "how it works" page.
 
-Launch polish (PWA, deploy) is next; see `docs/DEVELOPMENT_PLAN.md`.
+- **Works offline** after the first visit: a service worker keeps the app shell and every codec
+  it has used, so the PWA installs to a phone or desktop and converts with no connection at all.
+
+Engine timings are in `docs/PERFORMANCE.md`. Deployment to convert.brobertiello.com is prepared and waits on the droplet steps in
+`docs/DEPLOYMENT.md`.
 
 ## Stack
 
@@ -108,6 +112,7 @@ deploy/           droplet host nginx configs and compose files used by CI
    targeted WASM codecs beat the browser canvas; for audio and video, hardware-accelerated
    WebCodecs comes first; ffmpeg.wasm is the last resort, and its 32 MB core loads only then.
 3. A worker lazily loads the chosen handler, runs it with phase-labelled progress, and returns a Blob.
+   Loaded chunks are cached by the service worker, so the next time they are there offline.
 4. The result card shows size before and after, dimensions, a preview, any warnings, and a download.
 
 `docs/ARCHITECTURE.md` has the details, including the image pipeline, the metadata policy and the

@@ -1,8 +1,9 @@
 import * as Comlink from 'comlink';
+import { LIMITS, isLikelyMobile } from '../config/limits';
 import { ALL_MANIFESTS } from '../handlers/main';
 import { useJobs, type Job } from '../store/jobs';
 import { detectType } from './detect';
-import { ConversionError, serializeError, type SerializedError } from './errors';
+import { ConversionError, formatBytes, serializeError, type SerializedError } from './errors';
 import { extensionOf, labelForMime, renameForMime } from './formats';
 import { preferredTarget, resolveCandidates, validTargets } from './planner';
 import { HandlerRegistry } from './registry';
@@ -57,6 +58,13 @@ export async function addFiles(input: File[]): Promise<string[]> {
   const store = useJobs.getState();
   for (const sidecar of sidecars) {
     store.addNotice(`Skipped ${sidecar.name}: it is the video half of a Live Photo.`);
+  }
+  if (typeof navigator !== 'undefined' && isLikelyMobile(navigator.userAgent)) {
+    for (const file of files.filter((f) => f.size > LIMITS.mobileWarnBytes)) {
+      store.addNotice(
+        `${file.name} is ${formatBytes(file.size)}. Phone browsers have little memory to spare, so a conversion this large may fail; a laptop is the safer bet.`
+      );
+    }
   }
   const ids = store.addFiles(files);
   await Promise.all(

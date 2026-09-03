@@ -161,7 +161,7 @@ test.describe('ffmpeg.wasm fallback', () => {
   test('WAV → OGG Vorbis exists only through ffmpeg and keeps the tags', async ({ page }) => {
     await open(page);
     const out = await convert(page, audioFixture('tone-tagged.wav'), 'audio/ogg');
-    expect(out.handler).toBe('ffmpeg-wasm');
+    expect(out.handler).toBe('ffmpeg-wasm-audio');
     expect(magic(out.bytes, 0, 'OggS')).toBe(true);
     const info = await inspect(out.bytes);
     expect(info.audioCodec).toBe('vorbis');

@@ -211,15 +211,20 @@ export async function decodeImage(request: DecodeRequest): Promise<DecodedImage>
     }
     case 'image/tiff':
       return decodeTiff(bytes, mime);
-    default:
-      if (mode === 'raw' && canDecodeRaw(mime)) {
+    default: {
+      // Without OffscreenCanvas in the worker (some WebKit builds) the codecs are the only road.
+      const managedAvailable =
+        typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap !== 'undefined';
+      if ((mode === 'raw' || !managedAvailable) && canDecodeRaw(mime)) {
         try {
           return await decodeRaw(bytes, mime);
         } catch (error) {
           if (error instanceof ConversionError && error.code === 'too-large') throw error;
+          if (!managedAvailable) throw error;
           // Codec failed; the browser may still manage (loses the ICC, which the pipeline reports).
         }
       }
       return decodeManaged(blob, mime);
+    }
   }
 }

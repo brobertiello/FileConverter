@@ -9,8 +9,6 @@ test-results
 .vscode
 .idea
 docs
-fixtures
-tests
 deploy
 *.md
 .env*

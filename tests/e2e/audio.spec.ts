@@ -94,7 +94,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('audio conversions', () => {
-  test('WAV → MP3 with the LAME encoder, tags and artwork kept', async ({ page }) => {
+  test('WAV → MP3 with the LAME encoder, tags and artwork kept @webkit', async ({ page }) => {
     const out = await convert(page, fixture('tone-tagged.wav'), 'audio/mpeg');
     expect(out.handler).toBe('mediabunny-audio');
     expect(magic(out.bytes, 0, 'ID3')).toBe(true);

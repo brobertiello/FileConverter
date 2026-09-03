@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { isGateOpen } from '../config/legal';
 import { labelForMime } from '../core/formats';
 import type {
@@ -53,8 +54,32 @@ type OptionsPatch = { [K in keyof ConvertOptions]?: ConvertOptions[K] | undefine
 type ResizePatch = { [K in keyof ResizeOptions]?: ResizeOptions[K] | undefined };
 type TrimPatch = { [K in keyof TrimOptions]?: TrimOptions[K] | undefined };
 
-const inputClass =
-  'rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100';
+/** A labelled control: the label text sits above the field. */
+function Field({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-1 text-slate-300">
+      <span className="text-xs font-medium text-slate-400">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function Check({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <label className="flex items-center gap-2 self-end py-1 text-slate-300">
+      {children}
+      <span>{label}</span>
+    </label>
+  );
+}
+
+function GroupLabel({ children }: { children: ReactNode }) {
+  return <p className="section-label pt-1 sm:col-span-2">{children}</p>;
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return <p className="text-xs text-slate-500 sm:col-span-2">{children}</p>;
+}
 
 export function OptionsDrawer({ job }: { job: Job }) {
   const updateJob = useJobs((state) => state.updateJob);
@@ -86,24 +111,27 @@ export function OptionsDrawer({ job }: { job: Job }) {
   const isVideoInput = input !== null && VIDEO_INPUTS.has(input);
   const isGifFromVideo = target === 'image/gif' && isVideoInput;
   const isTimeBased = isVideoTarget || isAudioTarget || isGifFromVideo;
+  const isImageTarget = !isVideoTarget && !isAudioTarget && !isGifFromVideo;
   const quality = Math.round((options.quality ?? DEFAULT_QUALITY[target] ?? 0.7) * 100);
   const mode: ResizeMode = resizeMode(options);
   const idFor = (name: string) => `${job.id}-${name}`;
   const numberOrUndefined = (value: string) => (value ? Number(value) : undefined);
   const reencode = forcesReencode(options);
   const codecChoices = (VIDEO_CODEC_CHOICES[target] ?? []).filter((c) => isGateOpen(c.gate));
+  const showResize = input !== 'image/svg+xml' && !isAudioTarget && (!isVideoTarget || reencode);
+  const showMetadata = IMAGE_METADATA_CAPABLE.has(target) || isVideoTarget || isAudioTarget;
 
   return (
     <div
-      className="mt-3 grid gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-sm sm:grid-cols-2"
+      className="mt-3 grid gap-x-4 gap-y-3 rounded-xl border border-slate-800/80 bg-slate-950/60 p-4 text-sm sm:grid-cols-2"
       data-testid="options-drawer"
     >
       {isVideoTarget && (
         <>
-          <label className="flex flex-col gap-1 text-slate-300">
-            <span>Video codec</span>
+          <GroupLabel>Video</GroupLabel>
+          <Field label="Video codec">
             <select
-              className={inputClass}
+              className="field"
               data-testid="video-codec"
               value={options.videoCodec ?? ''}
               onChange={(e) =>
@@ -117,10 +145,11 @@ export function OptionsDrawer({ job }: { job: Job }) {
                 </option>
               ))}
             </select>
-          </label>
-          <label className="flex items-center gap-2 self-end text-slate-300">
+          </Field>
+          <Check label="Re-encode video (choose quality, size, frame rate)">
             <input
               type="checkbox"
+              className="checkbox"
               data-testid="reencode-toggle"
               checked={reencode}
               onChange={(e) =>
@@ -134,66 +163,67 @@ export function OptionsDrawer({ job }: { job: Job }) {
                     })
               }
             />
-            Re-encode video (choose quality, size, frame rate)
-          </label>
+          </Check>
           {reencode && (
             <>
-              <label className="flex flex-col gap-1">
-                <span className="flex justify-between text-slate-300">
-                  <span>Quality</span>
-                  <span className="tabular-nums text-slate-400">
-                    {options.videoBitrateKbps ? `${options.videoBitrateKbps} kbps` : quality}
+              <Field
+                label={
+                  <span className="flex justify-between">
+                    <span>Quality</span>
+                    <span className="tabular-nums text-slate-300">
+                      {options.videoBitrateKbps ? `${options.videoBitrateKbps} kbps` : quality}
+                    </span>
                   </span>
-                </span>
+                }
+              >
                 <input
                   type="range"
                   min={1}
                   max={100}
+                  className="field"
                   value={quality}
                   disabled={options.videoBitrateKbps !== undefined}
                   data-testid="quality-slider"
                   onChange={(e) => set({ quality: Number(e.target.value) / 100 })}
                 />
-              </label>
-              <label className="flex flex-col gap-1 text-slate-300">
-                <span>Bitrate override (kbps, optional)</span>
+              </Field>
+              <Field label="Bitrate override (kbps, optional)">
                 <input
                   type="number"
                   min={50}
-                  className={inputClass}
+                  className="field"
                   placeholder="from quality"
                   value={options.videoBitrateKbps ?? ''}
                   onChange={(e) => set({ videoBitrateKbps: numberOrUndefined(e.target.value) })}
                 />
-              </label>
-              <label className="flex flex-col gap-1 text-slate-300">
-                <span>Frame rate cap (fps, optional)</span>
+              </Field>
+              <Field label="Frame rate cap (fps, optional)">
                 <input
                   type="number"
                   min={1}
                   max={120}
-                  className={inputClass}
+                  className="field"
                   placeholder="keep"
                   value={options.frameRate ?? ''}
                   onChange={(e) => set({ frameRate: numberOrUndefined(e.target.value) })}
                 />
-              </label>
+              </Field>
             </>
           )}
-          <p className="text-xs text-slate-500 sm:col-span-2">
+          <Note>
             With everything left as is, the audio and video streams are copied without re-encoding
             whenever {labelForMime(target)} can hold them: fast and lossless.
-          </p>
+          </Note>
         </>
       )}
 
       {isAudioTarget && (
         <>
+          <GroupLabel>Audio</GroupLabel>
           {LOSSY_AUDIO_TARGETS.has(target) && (
-            <label className="flex flex-col gap-1 text-slate-300">
-              <span>Bitrate</span>
+            <Field label="Bitrate">
               <select
-                className={inputClass}
+                className="field"
                 data-testid="audio-bitrate"
                 value={options.bitrateKbps ?? AUDIO_DEFAULT_BITRATE[target] ?? 192}
                 onChange={(e) => set({ bitrateKbps: Number(e.target.value) })}
@@ -204,13 +234,12 @@ export function OptionsDrawer({ job }: { job: Job }) {
                   </option>
                 ))}
               </select>
-            </label>
+            </Field>
           )}
           {PCM_TARGETS.has(target) && (
-            <label className="flex flex-col gap-1 text-slate-300">
-              <span>Sample format</span>
+            <Field label="Sample format">
               <select
-                className={inputClass}
+                className="field"
                 data-testid="pcm-format"
                 value={options.pcmFormat ?? ''}
                 onChange={(e) =>
@@ -222,12 +251,11 @@ export function OptionsDrawer({ job }: { job: Job }) {
                 <option value="s24">24-bit</option>
                 {target === 'audio/wav' && <option value="f32">32-bit float</option>}
               </select>
-            </label>
+            </Field>
           )}
-          <label className="flex flex-col gap-1 text-slate-300">
-            <span>Sample rate</span>
+          <Field label="Sample rate">
             <select
-              className={inputClass}
+              className="field"
               data-testid="sample-rate"
               value={options.sampleRate ?? ''}
               onChange={(e) => set({ sampleRate: numberOrUndefined(e.target.value) })}
@@ -239,11 +267,10 @@ export function OptionsDrawer({ job }: { job: Job }) {
                 </option>
               ))}
             </select>
-          </label>
-          <label className="flex flex-col gap-1 text-slate-300">
-            <span>Channels</span>
+          </Field>
+          <Field label="Channels">
             <select
-              className={inputClass}
+              className="field"
               data-testid="channels"
               value={options.channels ?? ''}
               onChange={(e) =>
@@ -256,37 +283,37 @@ export function OptionsDrawer({ job }: { job: Job }) {
               <option value="2">Stereo</option>
               <option value="1">Mono</option>
             </select>
-          </label>
-          {isVideoInput && (
-            <p className="text-xs text-slate-500 sm:col-span-2">Only the audio track is kept.</p>
-          )}
+          </Field>
+          {isVideoInput && <Note>Only the audio track is kept.</Note>}
         </>
       )}
 
       {isGifFromVideo && (
-        <label className="flex flex-col gap-1 text-slate-300">
-          <span>Frames per second</span>
-          <input
-            type="number"
-            min={1}
-            max={30}
-            className={inputClass}
-            data-testid="gif-fps"
-            value={options.gifFps ?? 12}
-            onChange={(e) => set({ gifFps: numberOrUndefined(e.target.value) })}
-          />
-        </label>
+        <>
+          <GroupLabel>GIF</GroupLabel>
+          <Field label="Frames per second">
+            <input
+              type="number"
+              min={1}
+              max={30}
+              className="field"
+              data-testid="gif-fps"
+              value={options.gifFps ?? 12}
+              onChange={(e) => set({ gifFps: numberOrUndefined(e.target.value) })}
+            />
+          </Field>
+        </>
       )}
 
       {isTimeBased && (
         <div className="flex flex-col gap-1 text-slate-300">
-          <span>Trim (seconds)</span>
+          <span className="text-xs font-medium text-slate-400">Trim (seconds)</span>
           <div className="flex items-center gap-2">
             <input
               type="number"
               min={0}
               step={0.1}
-              className={`${inputClass} w-24`}
+              className="field w-24"
               aria-label="Trim start"
               data-testid="trim-start"
               placeholder="start"
@@ -298,7 +325,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
               type="number"
               min={0}
               step={0.1}
-              className={`${inputClass} w-24`}
+              className="field w-24"
               aria-label="Trim end"
               data-testid="trim-end"
               placeholder="end"
@@ -309,42 +336,47 @@ export function OptionsDrawer({ job }: { job: Job }) {
         </div>
       )}
 
+      {isImageTarget && <GroupLabel>Image</GroupLabel>}
+
       {!isVideoTarget && LOSSY_TARGETS.has(target) && (
-        <label className="flex flex-col gap-1">
-          <span className="flex justify-between text-slate-300">
-            <span>Quality</span>
-            <span className="tabular-nums text-slate-400">
-              {options.lossless ? 'lossless' : quality}
+        <Field
+          label={
+            <span className="flex justify-between">
+              <span>Quality</span>
+              <span className="tabular-nums text-slate-300">
+                {options.lossless ? 'lossless' : quality}
+              </span>
             </span>
-          </span>
+          }
+        >
           <input
             type="range"
             min={1}
             max={100}
+            className="field"
             value={quality}
             disabled={options.lossless === true}
             data-testid="quality-slider"
             onChange={(e) => set({ quality: Number(e.target.value) / 100 })}
           />
-        </label>
+        </Field>
       )}
 
       {LOSSLESS_CAPABLE.has(target) && (
-        <label className="flex items-center gap-2 text-slate-300">
+        <Check label="Lossless">
           <input
             type="checkbox"
+            className="checkbox"
             checked={options.lossless === true}
             onChange={(e) => set({ lossless: e.target.checked ? true : undefined })}
           />
-          Lossless
-        </label>
+        </Check>
       )}
 
       {EFFORT_CAPABLE.has(target) && (
-        <label className="flex flex-col gap-1 text-slate-300">
-          <span>Effort</span>
+        <Field label="Effort">
           <select
-            className={inputClass}
+            className="field"
             value={options.effort ?? 'balanced'}
             onChange={(e) => set({ effort: e.target.value as EncodeEffort })}
           >
@@ -352,103 +384,103 @@ export function OptionsDrawer({ job }: { job: Job }) {
             <option value="balanced">Balanced</option>
             <option value="slow">Thorough (smaller file, slower)</option>
           </select>
-        </label>
+        </Field>
       )}
 
-      {input === 'image/svg+xml' ? (
-        <label className="flex flex-col gap-1 text-slate-300">
-          <span>Render width (px)</span>
+      {input === 'image/svg+xml' && (
+        <Field label="Render width (px)">
           <input
             type="number"
             min={1}
             max={16384}
-            className={inputClass}
+            className="field"
             placeholder="from the SVG"
             data-testid="raster-width"
             value={options.rasterWidth ?? ''}
             onChange={(e) => set({ rasterWidth: numberOrUndefined(e.target.value) })}
           />
-        </label>
-      ) : (
-        !isAudioTarget &&
-        (!isVideoTarget || reencode) && (
-          <div className="flex flex-col gap-1 text-slate-300">
-            <label htmlFor={idFor('resize')}>Resize</label>
-            <select
-              id={idFor('resize')}
-              className={inputClass}
-              value={mode}
-              data-testid="resize-mode"
-              onChange={(e) => {
-                const next = e.target.value as ResizeMode;
-                if (next === 'none') setResize(undefined);
-                else if (next === 'scale') setResize({ scale: 0.5 });
-                else
+        </Field>
+      )}
+
+      {showResize && (
+        <div className="flex flex-col gap-1 text-slate-300">
+          <label htmlFor={idFor('resize')} className="text-xs font-medium text-slate-400">
+            Resize
+          </label>
+          <select
+            id={idFor('resize')}
+            className="field"
+            value={mode}
+            data-testid="resize-mode"
+            onChange={(e) => {
+              const next = e.target.value as ResizeMode;
+              if (next === 'none') setResize(undefined);
+              else if (next === 'scale') setResize({ scale: 0.5 });
+              else
+                setResize({
+                  maxWidth: isGifFromVideo ? 480 : 1920,
+                  maxHeight: isGifFromVideo ? 480 : 1920,
+                });
+            }}
+          >
+            <option value="none">Original size</option>
+            <option value="fit">Fit within</option>
+            <option value="scale">Scale by percent</option>
+          </select>
+          {mode === 'fit' && (
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                className="field w-24"
+                aria-label="Max width"
+                value={options.resize?.maxWidth ?? ''}
+                onChange={(e) =>
+                  setResize({ ...options.resize, maxWidth: numberOrUndefined(e.target.value) })
+                }
+              />
+              <span className="text-slate-500">×</span>
+              <input
+                type="number"
+                min={1}
+                className="field w-24"
+                aria-label="Max height"
+                value={options.resize?.maxHeight ?? ''}
+                onChange={(e) =>
+                  setResize({ ...options.resize, maxHeight: numberOrUndefined(e.target.value) })
+                }
+              />
+              <span className="text-slate-500">px</span>
+            </div>
+          )}
+          {mode === 'scale' && (
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={1}
+                max={100}
+                className="field w-24"
+                aria-label="Scale percent"
+                data-testid="scale-percent"
+                value={Math.round((options.resize?.scale ?? 1) * 100)}
+                onChange={(e) =>
                   setResize({
-                    maxWidth: isGifFromVideo ? 480 : 1920,
-                    maxHeight: isGifFromVideo ? 480 : 1920,
-                  });
-              }}
-            >
-              <option value="none">Original size</option>
-              <option value="fit">Fit within</option>
-              <option value="scale">Scale by percent</option>
-            </select>
-            {mode === 'fit' && (
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  className={`${inputClass} w-24`}
-                  aria-label="Max width"
-                  value={options.resize?.maxWidth ?? ''}
-                  onChange={(e) =>
-                    setResize({ ...options.resize, maxWidth: numberOrUndefined(e.target.value) })
-                  }
-                />
-                <span className="text-slate-500">×</span>
-                <input
-                  type="number"
-                  min={1}
-                  className={`${inputClass} w-24`}
-                  aria-label="Max height"
-                  value={options.resize?.maxHeight ?? ''}
-                  onChange={(e) =>
-                    setResize({ ...options.resize, maxHeight: numberOrUndefined(e.target.value) })
-                  }
-                />
-                <span className="text-slate-500">px</span>
-              </div>
-            )}
-            {mode === 'scale' && (
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  className={`${inputClass} w-24`}
-                  aria-label="Scale percent"
-                  data-testid="scale-percent"
-                  value={Math.round((options.resize?.scale ?? 1) * 100)}
-                  onChange={(e) =>
-                    setResize({
-                      scale: Math.min(100, Math.max(1, Number(e.target.value) || 1)) / 100,
-                    })
-                  }
-                />
-                <span className="text-slate-500">%</span>
-              </div>
-            )}
-          </div>
-        )
+                    scale: Math.min(100, Math.max(1, Number(e.target.value) || 1)) / 100,
+                  })
+                }
+              />
+              <span className="text-slate-500">%</span>
+            </div>
+          )}
+        </div>
       )}
 
       {NEEDS_BACKGROUND.has(target) && !isGifFromVideo && (
-        <label className="flex flex-col gap-1 text-slate-300">
-          <span>Background for transparent areas</span>
+        <Field label="Background for transparent areas">
           <span className="flex items-center gap-2">
             <input
               type="color"
+              className="field"
               value={options.background ?? '#ffffff'}
               onChange={(e) => set({ background: e.target.value })}
             />
@@ -456,75 +488,20 @@ export function OptionsDrawer({ job }: { job: Job }) {
               {options.background ?? '#ffffff'}
             </span>
           </span>
-        </label>
-      )}
-
-      {(IMAGE_METADATA_CAPABLE.has(target) || isVideoTarget || isAudioTarget) && (
-        <div className="flex flex-col gap-1 text-slate-300">
-          <label htmlFor={idFor('metadata')}>Metadata</label>
-          {isAudioTarget ? (
-            <select
-              id={idFor('metadata')}
-              className={inputClass}
-              data-testid="metadata-select"
-              disabled={stripAll}
-              value={stripAll ? 'strip' : (options.metadata ?? 'keep')}
-              onChange={(e) => set({ metadata: e.target.value === 'strip' ? 'strip' : undefined })}
-            >
-              <option value="keep">Keep tags and artwork (default)</option>
-              <option value="strip">Strip everything</option>
-            </select>
-          ) : (
-            <select
-              id={idFor('metadata')}
-              className={inputClass}
-              data-testid="metadata-select"
-              disabled={stripAll}
-              value={stripAll ? 'strip' : (options.metadata ?? 'strip')}
-              onChange={(e) =>
-                set({
-                  metadata: e.target.value === 'keep' ? 'keep' : undefined,
-                  keepGps: undefined,
-                })
-              }
-            >
-              <option value="strip">Strip everything (default)</option>
-              <option value="keep">
-                {isVideoTarget
-                  ? 'Keep container tags (title, artist, comments)'
-                  : 'Keep camera and date info, remove location'}
-              </option>
-            </select>
-          )}
-          {stripAll && (
-            <span className="text-xs text-slate-500">
-              Overridden by the privacy switch in the header.
-            </span>
-          )}
-          {!stripAll && !isVideoTarget && !isAudioTarget && options.metadata === 'keep' && (
-            <label className="flex items-center gap-2 text-xs text-amber-200/90">
-              <input
-                type="checkbox"
-                data-testid="keep-gps"
-                checked={options.keepGps === true}
-                onChange={(e) => set({ keepGps: e.target.checked ? true : undefined })}
-              />
-              Also keep GPS location
-            </label>
-          )}
-        </div>
+        </Field>
       )}
 
       {target === 'image/x-icon' && (
         <fieldset className="flex flex-col gap-1 text-slate-300 sm:col-span-2">
-          <legend>Icon sizes</legend>
-          <div className="flex flex-wrap gap-3">
+          <legend className="text-xs font-medium text-slate-400">Icon sizes</legend>
+          <div className="flex flex-wrap gap-3 pt-1">
             {ICO_SIZE_CHOICES.map((size) => {
               const chosen = options.icoSizes ?? DEFAULT_ICO_SIZES;
               return (
-                <label key={size} className="flex items-center gap-1">
+                <label key={size} className="flex items-center gap-1.5">
                   <input
                     type="checkbox"
+                    className="checkbox"
                     checked={chosen.includes(size)}
                     onChange={(e) => {
                       const next = e.target.checked
@@ -541,21 +518,82 @@ export function OptionsDrawer({ job }: { job: Job }) {
         </fieldset>
       )}
 
-      {jobCount > 1 && (
-        <div className="sm:col-span-2">
+      {showMetadata && (
+        <>
+          <GroupLabel>Metadata</GroupLabel>
+          <div className="flex flex-col gap-1 text-slate-300">
+            <label htmlFor={idFor('metadata')} className="text-xs font-medium text-slate-400">
+              What to keep
+            </label>
+            {isAudioTarget ? (
+              <select
+                id={idFor('metadata')}
+                className="field"
+                data-testid="metadata-select"
+                disabled={stripAll}
+                value={stripAll ? 'strip' : (options.metadata ?? 'keep')}
+                onChange={(e) =>
+                  set({ metadata: e.target.value === 'strip' ? 'strip' : undefined })
+                }
+              >
+                <option value="keep">Keep tags and artwork (default)</option>
+                <option value="strip">Strip everything</option>
+              </select>
+            ) : (
+              <select
+                id={idFor('metadata')}
+                className="field"
+                data-testid="metadata-select"
+                disabled={stripAll}
+                value={stripAll ? 'strip' : (options.metadata ?? 'strip')}
+                onChange={(e) =>
+                  set({
+                    metadata: e.target.value === 'keep' ? 'keep' : undefined,
+                    keepGps: undefined,
+                  })
+                }
+              >
+                <option value="strip">Strip everything (default)</option>
+                <option value="keep">
+                  {isVideoTarget
+                    ? 'Keep container tags (title, artist, comments)'
+                    : 'Keep camera and date info, remove location'}
+                </option>
+              </select>
+            )}
+            {stripAll && (
+              <span className="text-xs text-slate-500">
+                Overridden by the privacy switch in the header.
+              </span>
+            )}
+          </div>
+          {!stripAll && !isVideoTarget && !isAudioTarget && options.metadata === 'keep' && (
+            <Check label={<span className="text-amber-200/90">Also keep GPS location</span>}>
+              <input
+                type="checkbox"
+                className="checkbox"
+                data-testid="keep-gps"
+                checked={options.keepGps === true}
+                onChange={(e) => set({ keepGps: e.target.checked ? true : undefined })}
+              />
+            </Check>
+          )}
+        </>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3 sm:col-span-2">
+        <p className="text-xs text-slate-500">Options apply to {labelForMime(target)} output.</p>
+        {jobCount > 1 && (
           <button
             type="button"
-            className="btn-ghost"
+            className="btn-outline"
             onClick={() => applyOptionsToAll(job.id)}
             data-testid="apply-to-all"
           >
             Apply these options to all files
           </button>
-        </div>
-      )}
-      <p className="text-xs text-slate-500 sm:col-span-2">
-        Options apply to {labelForMime(target)} output.
-      </p>
+        )}
+      </div>
     </div>
   );
 }

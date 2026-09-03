@@ -12,7 +12,8 @@ development plan, architecture notes, decision log, and deployment guide.
 - `npm test` / `npm run test:watch` — Vitest, node environment; tests sit next to code as `*.test.ts`
 - `npm run test:e2e` — Playwright against the production build (`npx playwright install chromium` once).
   Run it for any change to handlers, the pipeline, or the UI; it is the only place codecs really execute.
-- `npm run fixtures` — regenerates `fixtures/images/*` through a real browser; commit the outputs
+- `npm run fixtures` — regenerates `fixtures/**` and `public/icons/*` through a real browser; commit the outputs
+- `npm run bench` — engine timings on a synthetic 10 s clip for `docs/PERFORMANCE.md`; not part of CI
 - `docker compose up --build` — production-like container on http://localhost:3000 with the real nginx headers
 
 ## Non-negotiables (handoff §3)
@@ -52,6 +53,11 @@ development plan, architecture notes, decision log, and deployment guide.
   `core` (one instance per page, both cores as hashed assets, multithreaded only when isolated) →
   `handler` (size gate before load, job queue, `terminate()` on cancel). Keep `-threads` ≤ 4 (the
   core's pthread pool is 32 and ffmpeg deadlocks past it) and never emit libvpx-vp9 (it crashes).
+- Offline lives in `src/sw/`: `strategy.ts` (pure, unit-tested) → `service.worker.ts` (built to
+  `dist/sw.js` by the plugin in `vite.config.ts`) → `register.ts` (production only). Playwright
+  blocks service workers globally; only `tests/e2e/pwa.spec.ts` opts in.
+- ffmpeg.wasm does not work under `npm run dev` (its pthread workers cannot import the core through
+  Vite's dev transforms); use `npm run preview` or the e2e suite for it.
 - Planner preference: remux > native > wasm > ffmpeg for audio/video, remux > wasm > native >
   ffmpeg for images, then cheapest. The runner tries candidates in order and falls through when one fails.
 - Two TypeScript programs: `tsconfig.app.json` (DOM lib) and `tsconfig.worker.json` (WebWorker lib).
