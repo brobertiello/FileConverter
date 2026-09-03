@@ -138,3 +138,41 @@ encoders plus this repo's own metadata writers, giving deterministic JPEG/PNG/We
 TIFF/SVG/AVIF samples with known pixels, orientation, GPS, and an ICC profile, without adding a
 native image library to the toolchain. Real HEIC samples come from libheif's test data; iPhone
 samples remain a manual QA item.
+
+## D21 — mediabunny's Conversion API is the video engine
+
+Remuxing, WebCodecs transcoding, trimming, rotation, and track selection all come from
+mediabunny's `Conversion`, which copies packets unless something forces a re-encode. Two thin
+handlers sit on top: `mediabunny-remux` (strategy `remux`) refuses anything that is not a pure
+copy, so the planner's "remux first" preference stays visible and the runner falls through to
+`mediabunny-transcode`. The product decisions (when a copy is allowed, codec preference per
+container, what to do with audio the container cannot hold, legal gates) live in `plan.ts`,
+which is pure and unit-tested against synthetic track descriptions.
+
+## D22 — Large video output streams to the Origin Private File System
+
+Inputs of 64 MB and above write through a chunked `StreamTarget` into an OPFS file inside the
+worker, and the result is a disk-backed `File`, so a multi-gigabyte remux never has to fit in
+memory. Browsers whose workers lack `createWritable` (Safari) fall back to an in-memory buffer.
+Leftover files are purged on the next page load. `showSaveFilePicker` was left out because it
+needs a user gesture on the main thread; it can be added later as a download option.
+
+## D23 — Codec choice is an option, and legal gates apply to options too
+
+"MP4 with H.265" is the same MIME type as "MP4 with H.264", so the codec is a per-file option
+rather than a separate target. The `hevc-encode` and `aac-encode` gates therefore also govern
+option values: a closed gate removes the codec from the drawer and makes the plan refuse it with
+`legal-gate-closed`. Handler-level gates remain for whole capabilities (HEIC encode).
+
+## D24 — Video sizes are planned in display space
+
+mediabunny applies the source rotation to frames before resizing and interprets `width`/`height`
+as the picture the viewer sees, and its `displayWidth`/`displayHeight` are post-rotation. The plan
+therefore fits the displayed picture, re-encodes get upright frames, and copies keep the flag.
+Learned from the Playwright run against the rotated MOV fixture, not from the docs.
+
+## D25 — Per-format default targets
+
+The first valid target (royalty-free, alphabetical) made a MOV default to GIF and a JPEG to
+AVIF. `preferredTarget` in the planner now pre-selects what people usually want: MOV/MKV/WebM →
+MP4, MP4 → WebM, HEIC → JPEG, SVG → PNG, PNG/JPEG → WebP. The full list is still one click away.

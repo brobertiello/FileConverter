@@ -12,6 +12,8 @@ export interface JobResult {
   name: string;
   warnings: string[];
   dimensions?: { width: number; height: number };
+  /** Seconds, for audio and video results. */
+  duration?: number;
 }
 
 export interface Job {

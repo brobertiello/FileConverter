@@ -4,7 +4,7 @@ import { useJobs, type Job } from '../store/jobs';
 import { detectType } from './detect';
 import { ConversionError, serializeError, type SerializedError } from './errors';
 import { extensionOf, labelForMime, renameForMime } from './formats';
-import { resolveCandidates, validTargets } from './planner';
+import { preferredTarget, resolveCandidates, validTargets } from './planner';
 import { HandlerRegistry } from './registry';
 import type {
   ConversionPair,
@@ -68,7 +68,7 @@ export async function addFiles(input: File[]): Promise<string[]> {
       useJobs.getState().updateJob(id, {
         detection,
         targets,
-        target: targets[0] ?? null,
+        target: detection.mime ? preferredTarget(detection.mime, targets) : null,
         status: targets.length > 0 ? 'ready' : 'unsupported',
       });
     })
@@ -177,7 +177,7 @@ export async function runJob(id: string): Promise<void> {
     }
 
     if (outcome?.ok) {
-      const { blob, mime, warnings, dimensions } = outcome.result;
+      const { blob, mime, warnings, dimensions, duration } = outcome.result;
       updateJob(id, {
         status: 'done',
         progress: { phase: 'finalizing', ratio: 1 },
@@ -187,6 +187,7 @@ export async function runJob(id: string): Promise<void> {
           name: renameForMime(job.file.name, mime),
           warnings,
           ...(dimensions ? { dimensions } : {}),
+          ...(duration !== undefined ? { duration } : {}),
         },
       });
     } else {

@@ -46,6 +46,18 @@ describe('detectType', () => {
     expect(detection.source).toBe('magic');
   });
 
+  it('normalizes the Matroska spelling file-type uses', async () => {
+    const mkv = new Blob([
+      await readFile(new URL('../../fixtures/video/clip-two-audio.mkv', import.meta.url)),
+    ]);
+    const detection = await detectType(mkv, 'clip.mkv');
+    expect(detection).toMatchObject({
+      mime: 'video/x-matroska',
+      source: 'magic',
+      extensionMismatch: false,
+    });
+  });
+
   it('sniffs SVG, which has no magic bytes', async () => {
     const svg = text(
       '<?xml version="1.0"?>\n<!-- hi -->\n<svg xmlns="http://www.w3.org/2000/svg"></svg>'

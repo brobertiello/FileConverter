@@ -2,19 +2,19 @@ import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { formatBytes } from '../core/errors';
 import { labelForMime } from '../core/formats';
-import { cancelJob, runJob, selectTarget } from '../core/run';
+import { cancelJob, registry, runJob, selectTarget } from '../core/run';
 import type { ConvertPhase, MimeType } from '../core/types';
 import { useJobs, type Job } from '../store/jobs';
 import { OptionsDrawer } from './OptionsDrawer';
-import { summarizeOptions } from './optionsSummary';
+import { formatSeconds, summarizeOptions } from './optionsSummary';
 
 /** Phase labels so long conversions never read as a hang (handoff §9). */
 const PHASE_LABELS: Record<ConvertPhase, string> = {
   loading: 'Loading converter…',
-  decoding: 'Decoding…',
+  decoding: 'Reading…',
   converting: 'Converting…',
   encoding: 'Encoding…',
-  muxing: 'Writing container…',
+  muxing: 'Copying streams…',
   finalizing: 'Finishing…',
 };
 
@@ -65,6 +65,8 @@ export function JobCard({ job }: { job: Job }) {
   const ratio = job.progress?.ratio;
   const indeterminate = ratio === undefined || Number.isNaN(ratio);
   const summary = summarizeOptions(job);
+  const handlerLabel = job.handlerId ? registry.get(job.handlerId)?.label : undefined;
+  const resultKind = job.result?.mime.split('/')[0];
 
   return (
     <motion.li
@@ -75,6 +77,7 @@ export function JobCard({ job }: { job: Job }) {
       className="rounded-xl border border-slate-800 bg-slate-900/60 p-4"
       data-testid="job-card"
       data-status={job.status}
+      data-handler={job.handlerId ?? ''}
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
@@ -168,6 +171,7 @@ export function JobCard({ job }: { job: Job }) {
             {job.status === 'queued'
               ? 'Waiting for a worker…'
               : PHASE_LABELS[job.progress?.phase ?? 'loading']}
+            {handlerLabel && job.status === 'running' ? ` · ${handlerLabel}` : ''}
           </p>
           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
             {indeterminate ? (
@@ -204,8 +208,20 @@ export function JobCard({ job }: { job: Job }) {
           className="mt-3 flex items-center gap-4"
           data-testid="job-result"
         >
-          {job.result.mime.startsWith('image/') && (
+          {resultKind === 'image' && (
             <img src={resultUrl} alt="" className="size-14 rounded-md bg-slate-800 object-cover" />
+          )}
+          {resultKind === 'video' && (
+            <video
+              src={resultUrl}
+              controls
+              preload="metadata"
+              className="h-24 max-w-40 rounded-md bg-slate-800"
+              data-testid="result-video"
+            />
+          )}
+          {resultKind === 'audio' && (
+            <audio src={resultUrl} controls preload="metadata" className="h-10 max-w-60" />
           )}
           <div className="min-w-0 flex-1 text-sm">
             <p>
@@ -223,7 +239,14 @@ export function JobCard({ job }: { job: Job }) {
                   · {job.result.dimensions.width}×{job.result.dimensions.height}
                 </span>
               )}
+              {job.result.duration !== undefined && (
+                <span className="text-slate-400" data-testid="result-duration">
+                  {' '}
+                  · {formatSeconds(job.result.duration)}
+                </span>
+              )}
             </p>
+            {handlerLabel && <p className="text-xs text-slate-500">{handlerLabel}</p>}
             {job.result.warnings.map((warning) => (
               <p key={warning} className="text-xs text-amber-300/90" data-testid="result-warning">
                 {warning}

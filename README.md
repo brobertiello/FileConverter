@@ -11,18 +11,24 @@ A portfolio project by Brandon Robertiello. Free software under the AGPL-3.0.
 
 ## Status
 
-Phase 1 (images) is complete. JPEG, PNG, WebP, AVIF, GIF, BMP, TIFF, HEIC/HEIF, ICO and SVG go
-in; JPEG, PNG, WebP, AVIF, GIF, BMP and ICO come out, with quality/effort/resize options, a
-privacy-first metadata policy (orientation baked in, GPS and thumbnails removed, colour profiles
-carried through), batch download as ZIP, and a capabilities page. Audio and video are next; see
-`docs/DEVELOPMENT_PLAN.md`.
+Phases 1 and 2 are complete.
+
+- **Images**: JPEG, PNG, WebP, AVIF, GIF, BMP, TIFF, HEIC/HEIF, ICO and SVG in; JPEG, PNG, WebP,
+  AVIF, GIF, BMP and ICO out, with quality/effort/resize options and a privacy-first metadata
+  policy (orientation baked in, GPS and thumbnails removed, colour profiles carried through).
+- **Video**: MP4, MOV, WebM and MKV in and out. Streams are copied without re-encoding whenever
+  the target container can hold them (MOV → MP4 takes seconds, losslessly); otherwise WebCodecs
+  re-encodes with a chosen codec, quality, size, frame rate, and trim. Video → GIF too.
+- Batch download as ZIP, a capabilities page, and a "how it works" page.
+
+Audio is next; see `docs/DEVELOPMENT_PLAN.md`.
 
 ## Stack
 
 React 19 · TypeScript 5.9 · Vite 8 · Tailwind 4 · Motion (Framer Motion) · React Router ·
 Zustand · Comlink · file-type · fflate. Image codecs: jSquash (MozJPEG, libwebp, libaom,
-lodepng + oxipng, resize), libheif-js, UTIF, gifenc. Later phases add WebCodecs, mediabunny,
-and ffmpeg.wasm.
+lodepng + oxipng, resize), libheif-js, UTIF, gifenc. Video: mediabunny over WebCodecs. Later
+phases add audio encoders and ffmpeg.wasm as the last resort.
 
 ## Getting started
 
@@ -68,6 +74,10 @@ src/
       codecs/     the jSquash/libheif/UTIF handler
       canvas/     browser-canvas fallback handler
       svg/        SVG rasteriser (main thread)
+    video/
+      shared/     inspect, plan (pure), convert (mediabunny Conversion), gif, OPFS output sink
+      mediabunny/ remux and transcode handlers
+      gif/        video → GIF handler
   config/
     legal.ts      legalGate switches for patent-murky capabilities
     limits.ts     size thresholds and pool sizing

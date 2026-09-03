@@ -230,6 +230,7 @@ const MIME_ALIASES: Readonly<Record<string, MimeType>> = {
   'audio/x-aac': 'audio/aac',
   'audio/vorbis': 'audio/ogg',
   'application/ogg': 'audio/ogg',
+  'video/matroska': 'video/x-matroska',
   'video/vnd.avi': 'video/x-msvideo',
   'video/avi': 'video/x-msvideo',
   'video/msvideo': 'video/x-msvideo',

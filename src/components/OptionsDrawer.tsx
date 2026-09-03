@@ -1,11 +1,27 @@
+import { isGateOpen } from '../config/legal';
 import { labelForMime } from '../core/formats';
-import type { ConvertOptions, EncodeEffort, ResizeOptions } from '../core/types';
+import type {
+  ConvertOptions,
+  EncodeEffort,
+  ResizeOptions,
+  TrimOptions,
+  VideoCodecChoice,
+} from '../core/types';
 import { DEFAULT_AVIF_QUALITY } from '../handlers/image/shared/encoders/avif';
 import { DEFAULT_ICO_SIZES, ICO_SIZE_CHOICES } from '../handlers/image/shared/encoders/ico';
 import { DEFAULT_JPEG_QUALITY } from '../handlers/image/shared/encoders/jpeg';
 import { DEFAULT_WEBP_QUALITY } from '../handlers/image/shared/encoders/webp';
 import { useJobs, type Job } from '../store/jobs';
-import { LOSSY_TARGETS, compact, resizeMode, type ResizeMode } from './optionsSummary';
+import {
+  LOSSY_TARGETS,
+  VIDEO_CODEC_CHOICES,
+  VIDEO_INPUTS,
+  VIDEO_TARGETS,
+  compact,
+  forcesReencode,
+  resizeMode,
+  type ResizeMode,
+} from './optionsSummary';
 
 const LOSSLESS_CAPABLE: ReadonlySet<string> = new Set(['image/webp', 'image/avif']);
 const EFFORT_CAPABLE: ReadonlySet<string> = new Set([
@@ -15,7 +31,11 @@ const EFFORT_CAPABLE: ReadonlySet<string> = new Set([
   'image/avif',
 ]);
 const NEEDS_BACKGROUND: ReadonlySet<string> = new Set(['image/jpeg', 'image/bmp', 'image/gif']);
-const METADATA_CAPABLE: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const IMAGE_METADATA_CAPABLE: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
 
 const DEFAULT_QUALITY: Record<string, number> = {
   'image/jpeg': DEFAULT_JPEG_QUALITY,
@@ -25,6 +45,7 @@ const DEFAULT_QUALITY: Record<string, number> = {
 
 type OptionsPatch = { [K in keyof ConvertOptions]?: ConvertOptions[K] | undefined };
 type ResizePatch = { [K in keyof ResizeOptions]?: ResizeOptions[K] | undefined };
+type TrimPatch = { [K in keyof TrimOptions]?: TrimOptions[K] | undefined };
 
 const inputClass =
   'rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-slate-100';
@@ -49,18 +70,162 @@ export function OptionsDrawer({ job }: { job: Job }) {
     const resize = compact<ResizeOptions>(patch);
     set({ resize: Object.keys(resize).length ? resize : undefined });
   };
+  const setTrim = (patch: TrimPatch) => {
+    const trim = compact<TrimOptions>({ ...options.trim, ...patch });
+    set({ trim: Object.keys(trim).length ? trim : undefined });
+  };
 
-  const quality = Math.round((options.quality ?? DEFAULT_QUALITY[target] ?? 0.8) * 100);
+  const isVideoTarget = VIDEO_TARGETS.has(target);
+  const isVideoInput = input !== null && VIDEO_INPUTS.has(input);
+  const isGifFromVideo = target === 'image/gif' && isVideoInput;
+  const quality = Math.round((options.quality ?? DEFAULT_QUALITY[target] ?? 0.7) * 100);
   const mode: ResizeMode = resizeMode(options);
   const idFor = (name: string) => `${job.id}-${name}`;
   const numberOrUndefined = (value: string) => (value ? Number(value) : undefined);
+  const reencode = forcesReencode(options);
+  const codecChoices = (VIDEO_CODEC_CHOICES[target] ?? []).filter((c) => isGateOpen(c.gate));
 
   return (
     <div
       className="mt-3 grid gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-sm sm:grid-cols-2"
       data-testid="options-drawer"
     >
-      {LOSSY_TARGETS.has(target) && (
+      {isVideoTarget && (
+        <>
+          <label className="flex flex-col gap-1 text-slate-300">
+            <span>Video codec</span>
+            <select
+              className={inputClass}
+              data-testid="video-codec"
+              value={options.videoCodec ?? ''}
+              onChange={(e) =>
+                set({ videoCodec: (e.target.value || undefined) as VideoCodecChoice | undefined })
+              }
+            >
+              <option value="">Keep the source codec when {labelForMime(target)} allows it</option>
+              {codecChoices.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 self-end text-slate-300">
+            <input
+              type="checkbox"
+              data-testid="reencode-toggle"
+              checked={reencode}
+              onChange={(e) =>
+                e.target.checked
+                  ? set({ quality: 0.7 })
+                  : set({
+                      quality: undefined,
+                      videoBitrateKbps: undefined,
+                      frameRate: undefined,
+                      resize: undefined,
+                    })
+              }
+            />
+            Re-encode video (choose quality, size, frame rate)
+          </label>
+          {reencode && (
+            <>
+              <label className="flex flex-col gap-1">
+                <span className="flex justify-between text-slate-300">
+                  <span>Quality</span>
+                  <span className="tabular-nums text-slate-400">
+                    {options.videoBitrateKbps ? `${options.videoBitrateKbps} kbps` : quality}
+                  </span>
+                </span>
+                <input
+                  type="range"
+                  min={1}
+                  max={100}
+                  value={quality}
+                  disabled={options.videoBitrateKbps !== undefined}
+                  data-testid="quality-slider"
+                  onChange={(e) => set({ quality: Number(e.target.value) / 100 })}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-slate-300">
+                <span>Bitrate override (kbps, optional)</span>
+                <input
+                  type="number"
+                  min={50}
+                  className={inputClass}
+                  placeholder="from quality"
+                  value={options.videoBitrateKbps ?? ''}
+                  onChange={(e) => set({ videoBitrateKbps: numberOrUndefined(e.target.value) })}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-slate-300">
+                <span>Frame rate cap (fps, optional)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  className={inputClass}
+                  placeholder="keep"
+                  value={options.frameRate ?? ''}
+                  onChange={(e) => set({ frameRate: numberOrUndefined(e.target.value) })}
+                />
+              </label>
+            </>
+          )}
+          <p className="text-xs text-slate-500 sm:col-span-2">
+            With everything left as is, the audio and video streams are copied without re-encoding
+            whenever {labelForMime(target)} can hold them: fast and lossless.
+          </p>
+        </>
+      )}
+
+      {isGifFromVideo && (
+        <label className="flex flex-col gap-1 text-slate-300">
+          <span>Frames per second</span>
+          <input
+            type="number"
+            min={1}
+            max={30}
+            className={inputClass}
+            data-testid="gif-fps"
+            value={options.gifFps ?? 12}
+            onChange={(e) => set({ gifFps: numberOrUndefined(e.target.value) })}
+          />
+        </label>
+      )}
+
+      {(isVideoTarget || isGifFromVideo) && (
+        <div className="flex flex-col gap-1 text-slate-300">
+          <span>Trim (seconds)</span>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              min={0}
+              step={0.1}
+              className={`${inputClass} w-24`}
+              aria-label="Trim start"
+              data-testid="trim-start"
+              placeholder="start"
+              value={options.trim?.start ?? ''}
+              onChange={(e) => setTrim({ start: numberOrUndefined(e.target.value) })}
+            />
+            <span className="text-slate-500">to</span>
+            <input
+              type="number"
+              min={0}
+              step={0.1}
+              className={`${inputClass} w-24`}
+              aria-label="Trim end"
+              data-testid="trim-end"
+              placeholder="end"
+              value={options.trim?.end ?? ''}
+              onChange={(e) => setTrim({ end: numberOrUndefined(e.target.value) })}
+            />
+          </div>
+        </div>
+      )}
+
+      {!isVideoTarget && LOSSY_TARGETS.has(target) && (
         <label className="flex flex-col gap-1">
           <span className="flex justify-between text-slate-300">
             <span>Quality</span>
@@ -121,73 +286,79 @@ export function OptionsDrawer({ job }: { job: Job }) {
           />
         </label>
       ) : (
-        <div className="flex flex-col gap-1 text-slate-300">
-          <label htmlFor={idFor('resize')}>Resize</label>
-          <select
-            id={idFor('resize')}
-            className={inputClass}
-            value={mode}
-            data-testid="resize-mode"
-            onChange={(e) => {
-              const next = e.target.value as ResizeMode;
-              if (next === 'none') setResize(undefined);
-              else if (next === 'scale') setResize({ scale: 0.5 });
-              else setResize({ maxWidth: 1920, maxHeight: 1920 });
-            }}
-          >
-            <option value="none">Original size</option>
-            <option value="fit">Fit within</option>
-            <option value="scale">Scale by percent</option>
-          </select>
-          {mode === 'fit' && (
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min={1}
-                className={`${inputClass} w-24`}
-                aria-label="Max width"
-                value={options.resize?.maxWidth ?? ''}
-                onChange={(e) =>
-                  setResize({ ...options.resize, maxWidth: numberOrUndefined(e.target.value) })
-                }
-              />
-              <span className="text-slate-500">×</span>
-              <input
-                type="number"
-                min={1}
-                className={`${inputClass} w-24`}
-                aria-label="Max height"
-                value={options.resize?.maxHeight ?? ''}
-                onChange={(e) =>
-                  setResize({ ...options.resize, maxHeight: numberOrUndefined(e.target.value) })
-                }
-              />
-              <span className="text-slate-500">px</span>
-            </div>
-          )}
-          {mode === 'scale' && (
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                min={1}
-                max={100}
-                className={`${inputClass} w-24`}
-                aria-label="Scale percent"
-                data-testid="scale-percent"
-                value={Math.round((options.resize?.scale ?? 1) * 100)}
-                onChange={(e) =>
+        (!isVideoTarget || reencode) && (
+          <div className="flex flex-col gap-1 text-slate-300">
+            <label htmlFor={idFor('resize')}>Resize</label>
+            <select
+              id={idFor('resize')}
+              className={inputClass}
+              value={mode}
+              data-testid="resize-mode"
+              onChange={(e) => {
+                const next = e.target.value as ResizeMode;
+                if (next === 'none') setResize(undefined);
+                else if (next === 'scale') setResize({ scale: 0.5 });
+                else
                   setResize({
-                    scale: Math.min(100, Math.max(1, Number(e.target.value) || 1)) / 100,
-                  })
-                }
-              />
-              <span className="text-slate-500">%</span>
-            </div>
-          )}
-        </div>
+                    maxWidth: isGifFromVideo ? 480 : 1920,
+                    maxHeight: isGifFromVideo ? 480 : 1920,
+                  });
+              }}
+            >
+              <option value="none">Original size</option>
+              <option value="fit">Fit within</option>
+              <option value="scale">Scale by percent</option>
+            </select>
+            {mode === 'fit' && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  className={`${inputClass} w-24`}
+                  aria-label="Max width"
+                  value={options.resize?.maxWidth ?? ''}
+                  onChange={(e) =>
+                    setResize({ ...options.resize, maxWidth: numberOrUndefined(e.target.value) })
+                  }
+                />
+                <span className="text-slate-500">×</span>
+                <input
+                  type="number"
+                  min={1}
+                  className={`${inputClass} w-24`}
+                  aria-label="Max height"
+                  value={options.resize?.maxHeight ?? ''}
+                  onChange={(e) =>
+                    setResize({ ...options.resize, maxHeight: numberOrUndefined(e.target.value) })
+                  }
+                />
+                <span className="text-slate-500">px</span>
+              </div>
+            )}
+            {mode === 'scale' && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  className={`${inputClass} w-24`}
+                  aria-label="Scale percent"
+                  data-testid="scale-percent"
+                  value={Math.round((options.resize?.scale ?? 1) * 100)}
+                  onChange={(e) =>
+                    setResize({
+                      scale: Math.min(100, Math.max(1, Number(e.target.value) || 1)) / 100,
+                    })
+                  }
+                />
+                <span className="text-slate-500">%</span>
+              </div>
+            )}
+          </div>
+        )
       )}
 
-      {NEEDS_BACKGROUND.has(target) && (
+      {NEEDS_BACKGROUND.has(target) && !isGifFromVideo && (
         <label className="flex flex-col gap-1 text-slate-300">
           <span>Background for transparent areas</span>
           <span className="flex items-center gap-2">
@@ -203,7 +374,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
         </label>
       )}
 
-      {METADATA_CAPABLE.has(target) && (
+      {(IMAGE_METADATA_CAPABLE.has(target) || isVideoTarget) && (
         <div className="flex flex-col gap-1 text-slate-300">
           <label htmlFor={idFor('metadata')}>Metadata</label>
           <select
@@ -217,14 +388,18 @@ export function OptionsDrawer({ job }: { job: Job }) {
             }
           >
             <option value="strip">Strip everything (default)</option>
-            <option value="keep">Keep camera and date info, remove location</option>
+            <option value="keep">
+              {isVideoTarget
+                ? 'Keep container tags (title, artist, comments)'
+                : 'Keep camera and date info, remove location'}
+            </option>
           </select>
           {stripAll && (
             <span className="text-xs text-slate-500">
               Overridden by the privacy switch in the header.
             </span>
           )}
-          {!stripAll && options.metadata === 'keep' && (
+          {!stripAll && !isVideoTarget && options.metadata === 'keep' && (
             <label className="flex items-center gap-2 text-xs text-amber-200/90">
               <input
                 type="checkbox"

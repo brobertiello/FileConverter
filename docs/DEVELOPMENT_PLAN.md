@@ -39,25 +39,38 @@ Deferred from the original phase 1 list
   (see `fixtures/README.md`).
 - AVIF/GIF/BMP/ICO cannot carry EXIF/ICC in this implementation; the pipeline says so.
 
-## Phase 2 — Video
+## Phase 2 — Video ✅ (2026-09-02)
 
-Goal: the flagship MOV → MP4 remux, plus WebCodecs transcodes and video → GIF.
+Shipped
 
-- `mediabunny-remux`: container change without re-encode when the codec is already valid for the
-  target (H.264/HEVC/AAC in MOV → MP4; VP9/Opus in MKV/WebM → WebM). Preserve rotation and all
-  tracks; warn about anything dropped.
-- `mediabunny-transcode`: WebCodecs decode → encode for MP4 (H.264, HEVC behind `hevc-encode`),
-  WebM (VP8/VP9/AV1). Resolution presets, bitrate/quality, and trim as a stretch goal. Probe every
-  codec with `isConfigSupported` at plan time.
-- `video-gif`: frame extraction via WebCodecs → `gifenc` (already a dependency), capped by
-  `gifMaxSeconds`/`gifMaxWidth`.
-- Output path for large files: OPFS or `showSaveFilePicker` streaming when available, Blob otherwise.
-- Dedicated progress by decoded frames; phase labels for demux/decode/encode/mux.
+- `mediabunny-remux` (strategy `remux`): MP4, MOV, WebM and MKV in and out with packets copied
+  as they are, rotation flag and all tracks preserved. It declines when a re-encode would be
+  needed, so the planner falls through to the transcode handler.
+- `mediabunny-transcode` (strategy `native`): WebCodecs decode → encode when the codec, size,
+  quality, frame rate, or rotation must change. Codec per container (H.264, H.265 behind
+  `hevc-encode`, VP8/VP9/AV1), quality presets or an explicit bitrate, resize in display space,
+  frame-rate cap, trim. Audio is copied when the container can hold it, else re-encoded to the
+  first encodable codec the container accepts (AAC behind `aac-encode`, Opus, ...), else dropped
+  with a warning. Every encoder is probed at plan time with `canEncodeVideo`/`canEncodeAudio`.
+- `video-gif`: frames through mediabunny's `CanvasSink`, quantised with gifenc; fps, trim, and
+  width options, capped by `gifMaxSeconds`/`gifMaxWidth`.
+- Large outputs stream into the Origin Private File System (chunked `StreamTarget`) instead of
+  memory when the browser allows it; small ones stay in memory with fast-start MP4.
+- Container tags are stripped by default and kept with "Keep metadata".
+- UI: video options (codec, re-encode toggle with quality/bitrate/fps, resize, trim), GIF options,
+  inline `<video>` preview, duration, and the handler that produced the result on the card.
+  Sensible default targets per input (MOV/MKV/WebM → MP4, MP4 → WebM, HEIC → JPEG, ...).
+- Video fixtures generated in the browser through mediabunny (`npm run fixtures`); seven Playwright
+  scenarios including the rotated MOV → MP4 remux, re-encodes, trim, rotated resize, and GIF.
 
-Dependencies: `mediabunny`.
+Deferred
 
-Acceptance: the rotated MOV fixture remuxes to MP4 in well under real time and plays upright;
-a transcode to WebM works in Chromium; MKV with two audio tracks warns before dropping one.
+- `showSaveFilePicker` streaming (needs a user gesture on the main thread); OPFS covers Chrome
+  and Firefox, Safari falls back to memory.
+- Per-frame progress for remuxes is mediabunny's own progress fraction; encoder download progress
+  does not apply (no WASM on this path).
+- AVI and other containers mediabunny cannot demux wait for the ffmpeg phase.
+- Cancelling a remux leaves a partial OPFS file until the next page load purges it.
 
 ## Phase 3 — Audio
 
@@ -70,7 +83,9 @@ Goal: every audio row, with tags preserved, plus video → audio extraction.
 - `webcodecs-audio`: Opus (royalty-free default), AAC/M4A behind `aac-encode`, FLAC where
   `AudioEncoder` supports it; ffmpeg fallback for FLAC elsewhere.
 - Tag and album-art preservation through mediabunny metadata; `music-metadata` if reading needs more.
-- Video → audio: mediabunny demux feeding the audio handlers (covers MP4 → MP3).
+- Video → audio: mediabunny demux feeding the audio handlers (covers MP4 → MP3). The phase 2
+  `Conversion` plumbing already handles `video: { discard: true }`, so this is mostly output
+  formats (`Mp3OutputFormat`, `WavOutputFormat`, `OggOutputFormat`, audio-only MP4) plus options.
 
 Dependencies: `@mediabunny/mp3-encoder`, possibly `music-metadata`.
 

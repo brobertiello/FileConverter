@@ -38,7 +38,8 @@ export type License =
 /**
  * Patent-murky capabilities. A handler that declares one is only offered when the matching
  * switch in `config/legal.ts` is open. Turning a gate off hides the option in the UI and makes
- * the planner skip the handler without touching handler code.
+ * the planner skip the handler without touching handler code. Gates also apply to option
+ * values: a closed `hevc-encode` gate removes H.265 from the codec choices.
  */
 export type LegalGate = 'hevc-encode' | 'aac-encode' | 'heic-encode';
 
@@ -58,12 +59,22 @@ export interface ResizeOptions {
 
 export type EncodeEffort = 'fast' | 'balanced' | 'slow';
 
+/** Video codecs the app can ask for. Names follow WebCodecs/mediabunny conventions. */
+export type VideoCodecChoice = 'avc' | 'hevc' | 'vp9' | 'vp8' | 'av1';
+
+export interface TrimOptions {
+  /** Seconds from the start. */
+  start?: number;
+  /** Seconds from the start (exclusive end). */
+  end?: number;
+}
+
 /**
  * Options are one open bag so the worker boundary stays simple. Handlers read only the fields
  * they understand and ignore the rest; the options drawer decides what to show per target.
  */
 export interface ConvertOptions {
-  /** Lossy quality in [0, 1]. */
+  /** Lossy quality in [0, 1]. For video this maps onto a bitrate preset for the resolution. */
   quality?: number;
   /** Lossless mode for targets that support it (WebP, AVIF). */
   lossless?: boolean;
@@ -80,6 +91,16 @@ export interface ConvertOptions {
   icoSizes?: number[];
   /** Vector sources: width in pixels to rasterise at (height follows the aspect ratio). */
   rasterWidth?: number;
+  /** Video: codec for the output container. Unset means "keep the source codec when possible". */
+  videoCodec?: VideoCodecChoice;
+  /** Video: explicit bitrate in kbps; overrides the quality preset. */
+  videoBitrateKbps?: number;
+  /** Video: output frame rate cap. */
+  frameRate?: number;
+  /** Video and audio: keep only this time range. */
+  trim?: TrimOptions;
+  /** Video → GIF: frames per second. */
+  gifFps?: number;
   /** Audio: target bitrate in kbps. */
   bitrateKbps?: number;
   /** Audio: target sample rate in Hz. */
@@ -113,6 +134,8 @@ export interface ConvertResult {
   warnings: string[];
   /** Pixel size of the output, for the result card. */
   dimensions?: { width: number; height: number };
+  /** Duration in seconds, for audio and video results. */
+  duration?: number;
 }
 
 /** Static, cheap-to-load description of a handler. Safe to import on the main thread. */

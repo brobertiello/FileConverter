@@ -41,6 +41,9 @@ development plan, architecture notes, decision log, and deployment guide.
 - Image conversions go through `src/handlers/image/shared/pipeline.ts`: metadata → decode
   (managed or raw) → orientation → resize → alpha policy → encode → metadata policy. Add an image
   format by adding a decoder in `decode.ts` and/or an encoder in `encoders/`, not a new handler.
+- Video conversions go through `src/handlers/video/shared/`: `inspect` → `plan` (pure, unit-tested:
+  copy vs re-encode per track, codec choice, gates) → `convert` (mediabunny `Conversion`) → OPFS or
+  memory sink. Sizes are planned in display space because mediabunny rotates before resizing.
 - Planner preference: remux > native > wasm > ffmpeg for audio/video, remux > wasm > native >
   ffmpeg for images, then cheapest. The runner tries candidates in order and falls through when one fails.
 - Two TypeScript programs: `tsconfig.app.json` (DOM lib) and `tsconfig.worker.json` (WebWorker lib).

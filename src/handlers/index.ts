@@ -1,6 +1,8 @@
 import type { HandlerManifest } from '../core/types';
 import { canvasImageManifest } from './image/canvas/manifest';
 import { imageCodecsManifest } from './image/codecs/manifest';
+import { videoGifManifest } from './video/gif/manifest';
+import { videoRemuxManifest, videoTranscodeManifest } from './video/mediabunny/manifest';
 
 /**
  * Handlers that run inside the conversion workers. Adding a converter means adding its manifest
@@ -13,4 +15,7 @@ import { imageCodecsManifest } from './image/codecs/manifest';
 export const HANDLER_MANIFESTS: readonly HandlerManifest[] = [
   imageCodecsManifest,
   canvasImageManifest,
+  videoRemuxManifest,
+  videoTranscodeManifest,
+  videoGifManifest,
 ];

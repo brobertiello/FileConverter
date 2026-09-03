@@ -74,6 +74,33 @@ export async function resolveCandidates(
   return viable;
 }
 
+/** What most people want from a given input, used to pre-select the target. */
+const PREFERRED_TARGETS: Readonly<Record<string, readonly MimeType[]>> = {
+  'image/heic': ['image/jpeg'],
+  'image/heif': ['image/jpeg'],
+  'image/tiff': ['image/png', 'image/jpeg'],
+  'image/bmp': ['image/png'],
+  'image/gif': ['image/png'],
+  'image/x-icon': ['image/png'],
+  'image/svg+xml': ['image/png'],
+  'image/avif': ['image/jpeg'],
+  'image/jpeg': ['image/webp'],
+  'image/png': ['image/webp'],
+  'image/webp': ['image/png'],
+  'video/quicktime': ['video/mp4'],
+  'video/x-matroska': ['video/mp4'],
+  'video/webm': ['video/mp4'],
+  'video/mp4': ['video/webm'],
+};
+
+/** The target to pre-select for an input: a per-format preference, else the first valid one. */
+export function preferredTarget(input: MimeType, targets: readonly MimeType[]): MimeType | null {
+  for (const candidate of PREFERRED_TARGETS[input] ?? []) {
+    if (targets.includes(candidate)) return candidate;
+  }
+  return targets[0] ?? null;
+}
+
 function targetRank(mime: MimeType): [number, string] {
   const info = formatForMime(mime);
   return [info?.royaltyFree ? 0 : 1, info?.label ?? mime];

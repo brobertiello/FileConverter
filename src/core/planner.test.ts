@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { HANDLER_MANIFESTS } from '../handlers';
 import { ALL_MANIFESTS } from '../handlers/main';
-import { planCandidates, resolveCandidates, strategyOrderFor, validTargets } from './planner';
+import {
+  planCandidates,
+  preferredTarget,
+  resolveCandidates,
+  strategyOrderFor,
+  validTargets,
+} from './planner';
 import { HandlerRegistry } from './registry';
 import type { HandlerManifest, LegalGate } from './types';
 
@@ -155,6 +161,32 @@ describe('the real handler lists', () => {
       'image-codecs',
       'canvas-image',
     ]);
+  });
+
+  it('plan MOV → MP4 onto the remux handler first, then the WebCodecs transcode', () => {
+    expect(
+      planCandidates(worker, { input: 'video/quicktime', output: 'video/mp4' }).map((m) => m.id)
+    ).toEqual(['mediabunny-remux', 'mediabunny-transcode']);
+    expect(
+      planCandidates(worker, { input: 'video/mp4', output: 'image/gif' }).map((m) => m.id)
+    ).toEqual(['video-gif']);
+    expect(validTargets(main, 'video/mp4')).toEqual([
+      'image/gif',
+      'video/x-matroska',
+      'video/webm',
+      'video/quicktime',
+      'video/mp4',
+    ]);
+  });
+
+  it('pre-select sensible targets', () => {
+    expect(preferredTarget('video/quicktime', validTargets(main, 'video/quicktime'))).toBe(
+      'video/mp4'
+    );
+    expect(preferredTarget('video/mp4', validTargets(main, 'video/mp4'))).toBe('video/webm');
+    expect(preferredTarget('image/heic', validTargets(main, 'image/heic'))).toBe('image/jpeg');
+    expect(preferredTarget('image/svg+xml', validTargets(main, 'image/svg+xml'))).toBe('image/png');
+    expect(preferredTarget('audio/wav', [])).toBeNull();
   });
 
   it('offer every image target from a JPEG and only rasters from an SVG', () => {

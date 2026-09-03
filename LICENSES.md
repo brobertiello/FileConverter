@@ -23,8 +23,9 @@ Update this table in the same change that adds or removes a runtime dependency.
 | @jsquash/avif                 | AVIF encode/decode                        | Apache-2.0             | libavif (BSD-2-Clause), libaom (BSD-2-Clause + AOM patent) |
 | @jsquash/resize               | Lanczos resizing                          | Apache-2.0             | squoosh resize (Apache-2.0)                                |
 | libheif-js                    | HEIC/HEIF decode                          | LGPL-3.0               | libheif (LGPL-3.0), libde265 (LGPL-3.0)                    |
-| gifenc                        | GIF encode                                | MIT                    | —                                                          |
+| gifenc                        | GIF and video→GIF encode                  | MIT                    | —                                                          |
 | utif                          | TIFF decode                               | MIT                    | —                                                          |
+| mediabunny                    | demux, remux, mux, WebCodecs conversion   | MPL-2.0                | —                                                          |
 
 Notes
 

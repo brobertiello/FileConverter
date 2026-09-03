@@ -273,8 +273,8 @@ test.describe('batch and notices', () => {
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe('converted-files.zip');
     const zip = unzipSync(new Uint8Array(await readFile((await download.path())!)));
-    // Both default to AVIF and share a base name, so the second entry is disambiguated.
-    expect(Object.keys(zip).sort()).toEqual(['pattern (2).avif', 'pattern.avif']);
+    // Both default to WebP and share a base name, so the second entry is disambiguated.
+    expect(Object.keys(zip).sort()).toEqual(['pattern (2).webp', 'pattern.webp']);
     for (const entry of Object.values(zip)) expect(entry.length).toBeGreaterThan(0);
   });
 

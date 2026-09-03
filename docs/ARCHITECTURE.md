@@ -107,6 +107,32 @@ behind, and drop the thumbnail IFD, which is often an un-rotated, un-cropped cop
 EXIF and ICC (APP1/APP2 segments, eXIf/iCCP chunks, EXIF/ICCP RIFF chunks with a VP8X header,
 `Exif` items and `colr` boxes).
 
+## The video pipeline (`src/handlers/video/shared/`)
+
+Everything container-related runs on mediabunny (MPL-2.0), which demuxes MP4/MOV/WebM/MKV, muxes
+the same, and drives WebCodecs for decode and encode.
+
+```
+blob → inspect     codecs, stored frame size + rotation flag, decodability, duration
+     → plan        pure: per track, copy or re-encode? which codec? what size/quality?
+     → Conversion  mediabunny copies packets where the plan allows, re-encodes where it does not
+     → sink        OPFS stream (≥ 64 MB inputs, when createWritable exists) or in-memory buffer
+```
+
+- `plan.ts` is where the product decisions live and is unit-tested: a copy is possible only when
+  nothing was asked to change and the container can hold the codec (and, for containers without
+  a rotation flag, the source is not rotated); codec preference per container; audio copied,
+  re-encoded, or dropped, each with a warning; legal gates applied to H.265 and AAC.
+- Two handlers share `convert.ts`: `mediabunny-remux` insists on a pure copy and throws
+  `unsupported-here` otherwise, which makes the runner fall through to `mediabunny-transcode`.
+  This keeps "remux beats everything" as a planner-visible fact instead of a hidden branch.
+- Sizes are planned in display space: mediabunny applies the source rotation to frames before
+  resizing, so "max width 720" refers to the picture the viewer sees. Copies keep the rotation
+  flag; re-encodes get upright frames.
+- Container tags are stripped by default (the metadata policy applied to video); "keep" passes
+  them through.
+- `gif.ts` iterates `CanvasSink` frames at the chosen fps and quantises each with gifenc.
+
 ## Detection (`src/core/detect.ts`)
 
 `file-type` on the bytes → SVG text sniff → extension fallback, in that order. The result keeps
@@ -178,5 +204,6 @@ The Vite dev and preview servers send the same COOP/COEP headers so behaviour ma
 
 - Cancelling a main-thread (SVG) conversion only discards the result; the draw itself finishes.
 - Heavy handler downloads are reported only as the `loading` phase with no byte progress.
-- Output is always an in-memory Blob (phase 2 adds OPFS / `showSaveFilePicker`).
-- Animated inputs keep their first frame only; animated output is a v2 item.
+- Image output is always an in-memory Blob; video output streams to OPFS only above 64 MB and
+  only where workers have `createWritable` (not Safari). `showSaveFilePicker` is not wired.
+- Animated image inputs keep their first frame only; animated image output is a v2 item.

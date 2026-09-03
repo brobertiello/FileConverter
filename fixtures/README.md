@@ -25,6 +25,20 @@ changing the writers; the outputs are committed so tests do not depend on it.
 | `images/pattern.tif`                   | Uncompressed RGBA TIFF                                                                     |
 | `images/shapes.svg`, `unsized.svg`     | SVG with a declared size (and text), and a viewBox-only SVG                                |
 
+## Video (`npm run fixtures`)
+
+`tests/generate/make-video-fixtures.spec.ts` encodes 2-second, 320×240, 15 fps clips (a moving
+square, a frame counter, a sine tone) with WebCodecs and muxes them with mediabunny inside the
+browser. H.264/AAC fixtures need a browser with those encoders (Chromium on Windows/macOS has
+them; regenerate in Chrome if a Linux build refuses).
+
+| File                         | Purpose                                                        |
+| ---------------------------- | -------------------------------------------------------------- |
+| `video/clip-h264.mp4`        | H.264 + AAC MP4                                                |
+| `video/clip-rotated.mov`     | Same codecs in MOV with a 90° rotation flag: the remux fixture |
+| `video/clip-vp9.webm`        | VP9 + Opus WebM (decodable in every Chromium build)            |
+| `video/clip-two-audio.mkv`   | VP9 + two Opus tracks in Matroska                              |
+
 ## Hand-picked
 
 | File                                  | Purpose                                                                           | Source                                                      |
