@@ -88,6 +88,11 @@ body {
     @apply rounded-2xl border border-slate-800/80 bg-slate-900/60 shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset];
   }
 
+  /* One opaque surface for a modal and anything that must match it (the sticky tab strip). */
+  .modal-surface {
+    background-color: #0b1120;
+  }
+
   .pill {
     @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap;
   }

@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
+import { AutoHeight } from './AutoHeight';
 import { useId, useState, type ReactNode } from 'react';
 
 export interface TabSpec {
@@ -35,7 +36,7 @@ export function Tabs({
   return (
     <div className="flex flex-col gap-4">
       {/* The sticky wrapper covers the modal body's top padding so nothing scrolls above the strip. */}
-      <div className="sticky -top-5 z-10 -mx-1 -mt-5 bg-slate-950 px-1 pt-5 pb-1">
+      <div className="modal-surface sticky -top-5 z-10 -mx-1 -mt-5 px-1 pt-5 pb-1">
         <div
           role="tablist"
           aria-label={label}
@@ -72,23 +73,25 @@ export function Tabs({
           })}
         </div>
       </div>
-      <AnimatePresence mode="wait" initial={false}>
-        {current && (
-          <motion.div
-            key={current.id}
-            role="tabpanel"
-            id={`${base}-panel-${current.id}`}
-            aria-labelledby={`${base}-tab-${current.id}`}
-            data-testid={`panel-${current.id}`}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-          >
-            {current.content}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <AutoHeight>
+        <AnimatePresence mode="wait" initial={false}>
+          {current && (
+            <motion.div
+              key={current.id}
+              role="tabpanel"
+              id={`${base}-panel-${current.id}`}
+              aria-labelledby={`${base}-tab-${current.id}`}
+              data-testid={`panel-${current.id}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+            >
+              {current.content}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </AutoHeight>
     </div>
   );
 }

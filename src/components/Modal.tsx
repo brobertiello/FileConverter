@@ -62,7 +62,7 @@ export function Modal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="modal-panel card flex max-h-[min(88vh,56rem)] w-[min(100vw-1.5rem,48rem)] flex-col overflow-hidden">
+      <div className="modal-panel modal-surface flex max-h-[min(88vh,56rem)] w-[min(100vw-1.5rem,48rem)] flex-col overflow-hidden rounded-2xl border border-slate-800/80">
         <header className="flex items-start justify-between gap-4 border-b border-slate-800/80 px-5 py-4 sm:px-6">
           <div className="flex flex-col gap-1">
             <h2 id={titleId} className="text-xl font-semibold tracking-tight text-white">

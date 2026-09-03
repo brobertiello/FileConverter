@@ -5,6 +5,7 @@ import { formatForMime, labelForMime } from '../core/formats';
 import { cancelJob, registry, runJob, selectTarget } from '../core/run';
 import type { ConvertPhase, MimeType } from '../core/types';
 import { useJobs, type Job, type JobStatus } from '../store/jobs';
+import { AutoHeight } from './AutoHeight';
 import { OptionsDrawer } from './OptionsDrawer';
 import { formatSeconds, summarizeOptions } from './optionsSummary';
 
@@ -163,301 +164,306 @@ export function JobCard({ job }: { job: Job }) {
       data-status={job.status}
       data-handler={job.handlerId ?? ''}
     >
-      <div className="flex items-start gap-3">
-        <FileGlyph mime={job.detection?.mime} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium" title={job.file.name}>
-            {job.file.name}
-          </p>
-          <p className="text-xs text-slate-400">
-            {formatBytes(job.file.size)} · {describeDetection(job)}
-          </p>
-        </div>
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.span
-            key={job.status}
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 4 }}
-            transition={{ duration: 0.15 }}
-            className={`pill ${status.className}`}
-            data-testid="status-pill"
-          >
-            {job.status === 'running' && (
-              <span className="size-1.5 animate-pulse rounded-full bg-sky-300" aria-hidden="true" />
-            )}
-            {status.label}
-          </motion.span>
-        </AnimatePresence>
-        <button
-          type="button"
-          onClick={() => removeJob(job.id)}
-          className="btn-icon -mt-1 -mr-1"
-          aria-label={`Remove ${job.file.name}`}
-        >
-          <svg
-            viewBox="0 0 20 20"
-            className="size-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden="true"
-          >
-            <path strokeLinecap="round" d="m5 5 10 10M15 5 5 15" />
-          </svg>
-        </button>
-      </div>
-
-      {job.status === 'unsupported' && (
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-sm text-amber-100"
-        >
-          {job.detection?.rawMime
-            ? `Detected ${job.detection.rawMime}, which is not supported yet.`
-            : 'Could not recognize this file type.'}
-        </motion.p>
-      )}
-
-      {job.targets.length > 0 && (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <label className="text-sm text-slate-300" htmlFor={`target-${job.id}`}>
-            Convert to
-          </label>
-          <select
-            id={`target-${job.id}`}
-            data-testid="target-select"
-            value={job.target ?? ''}
-            onChange={(event) => selectTarget(job.id, event.target.value as MimeType)}
-            disabled={busy}
-            className="field w-auto min-w-36"
-          >
-            {job.targets.map((target) => (
-              <option key={target} value={target}>
-                {labelForMime(target)}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            data-testid="convert-button"
-            onClick={() => void runJob(job.id)}
-            disabled={!job.target || busy}
-            className="btn-primary"
-          >
-            {job.status === 'done' || job.status === 'failed' || job.status === 'cancelled'
-              ? 'Convert again'
-              : 'Convert'}
-          </button>
-          <AnimatePresence initial={false}>
-            {busy && (
-              <motion.button
-                key="cancel"
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.9 }}
-                transition={{ duration: 0.15 }}
-                type="button"
-                data-testid="cancel-button"
-                onClick={() => cancelJob(job.id)}
-                className="btn-outline"
-              >
-                Cancel
-              </motion.button>
-            )}
+      <AutoHeight>
+        <div className="flex items-start gap-3">
+          <FileGlyph mime={job.detection?.mime} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium" title={job.file.name}>
+              {job.file.name}
+            </p>
+            <p className="text-xs text-slate-400">
+              {formatBytes(job.file.size)} · {describeDetection(job)}
+            </p>
+          </div>
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span
+              key={job.status}
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 4 }}
+              transition={{ duration: 0.15 }}
+              className={`pill ${status.className}`}
+              data-testid="status-pill"
+            >
+              {job.status === 'running' && (
+                <span
+                  className="size-1.5 animate-pulse rounded-full bg-sky-300"
+                  aria-hidden="true"
+                />
+              )}
+              {status.label}
+            </motion.span>
           </AnimatePresence>
           <button
             type="button"
-            data-testid="options-toggle"
-            onClick={() => setShowOptions((v) => !v)}
-            className="btn-ghost"
-            aria-expanded={showOptions}
-            aria-controls={drawerId}
+            onClick={() => removeJob(job.id)}
+            className="btn-icon -mt-1 -mr-1"
+            aria-label={`Remove ${job.file.name}`}
           >
-            {showOptions ? 'Hide options' : 'Options'}
+            <svg
+              viewBox="0 0 20 20"
+              className="size-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" d="m5 5 10 10M15 5 5 15" />
+            </svg>
           </button>
-          {!showOptions && summary && (
-            <span className="text-xs text-slate-400" data-testid="options-summary">
-              {summary}
-            </span>
-          )}
         </div>
-      )}
 
-      <AnimatePresence initial={false}>
-        {showOptions && job.targets.length > 0 && (
-          <motion.div
-            key="drawer"
-            id={drawerId}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{
-              height: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
-              opacity: { duration: 0.2 },
-            }}
-            className="overflow-hidden"
+        {job.status === 'unsupported' && (
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="mt-3 rounded-lg border border-amber-400/20 bg-amber-400/10 px-3 py-2 text-sm text-amber-100"
           >
-            <OptionsDrawer job={job} />
-          </motion.div>
+            {job.detection?.rawMime
+              ? `Detected ${job.detection.rawMime}, which is not supported yet.`
+              : 'Could not recognize this file type.'}
+          </motion.p>
         )}
-      </AnimatePresence>
 
-      <AnimatePresence initial={false}>
-        {busy && (
-          <motion.div
-            key="progress"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="overflow-hidden"
-          >
-            <div className="mt-4">
-              <p className="flex justify-between text-xs text-slate-400">
-                <span>
-                  {phaseLabel}
-                  {handlerLabel && job.status === 'running' ? ` · ${handlerLabel}` : ''}
-                </span>
-                {!indeterminate && <span className="tabular-nums">{percent}%</span>}
-              </p>
-              <div
-                className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800"
-                role="progressbar"
-                aria-label={phaseLabel}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                {...(indeterminate ? {} : { 'aria-valuenow': percent })}
-              >
-                {indeterminate ? (
-                  <div className="progress-indeterminate h-full w-1/3 rounded-full bg-sky-400" />
-                ) : (
-                  <motion.div
-                    className="h-full rounded-full bg-sky-400"
-                    animate={{ width: `${percent}%` }}
-                    transition={{ ease: 'easeOut', duration: 0.25 }}
-                  />
-                )}
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {job.status === 'cancelled' && (
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="mt-3 text-sm text-slate-400"
-        >
-          Cancelled. Nothing was written.
-        </motion.p>
-      )}
-
-      {job.status === 'failed' && job.error && (
-        <motion.div
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2 }}
-          className="mt-4 rounded-xl border border-rose-400/20 bg-rose-950/40 p-3 text-sm"
-          data-testid="job-error"
-          role="alert"
-        >
-          <p className="text-rose-100">{job.error.message}</p>
-          {job.error.detail && (
-            <details className="mt-1.5">
-              <summary className="cursor-pointer text-xs text-rose-300/80 select-none">
-                Technical detail
-              </summary>
-              <pre className="mt-1 max-h-40 overflow-auto font-mono text-xs whitespace-pre-wrap text-rose-300/70">
-                {job.error.detail}
-              </pre>
-            </details>
-          )}
-        </motion.div>
-      )}
-
-      {job.status === 'done' && job.result && resultUrl && (
-        <motion.div
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mt-4 flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-slate-950/50 p-3 sm:flex-row sm:items-center sm:gap-4"
-          data-testid="job-result"
-        >
-          {resultKind === 'image' && (
-            <img
-              src={resultUrl}
-              alt=""
-              className="size-16 shrink-0 rounded-lg bg-slate-800 object-cover"
-            />
-          )}
-          {resultKind === 'video' && (
-            <video
-              src={resultUrl}
-              controls
-              preload="metadata"
-              className="h-24 max-w-full shrink-0 rounded-lg bg-slate-800 sm:max-w-44"
-              data-testid="result-video"
-            />
-          )}
-          {resultKind === 'audio' && (
-            <audio
-              src={resultUrl}
-              controls
-              preload="metadata"
-              className="h-10 w-full max-w-64 shrink-0"
-            />
-          )}
-          <div className="min-w-0 flex-1 text-sm">
-            <p className="flex flex-wrap items-baseline gap-x-1.5">
-              <span className="font-medium">{labelForMime(job.result.mime)}</span>
-              <span className="text-slate-300">{formatBytes(job.result.blob.size)}</span>
-              {sizeDelta !== null && (
-                <span
-                  className={`tabular-nums ${sizeDelta <= 0 ? 'text-emerald-300' : 'text-amber-300'}`}
+        {job.targets.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <label className="text-sm text-slate-300" htmlFor={`target-${job.id}`}>
+              Convert to
+            </label>
+            <select
+              id={`target-${job.id}`}
+              data-testid="target-select"
+              value={job.target ?? ''}
+              onChange={(event) => selectTarget(job.id, event.target.value as MimeType)}
+              disabled={busy}
+              className="field w-auto min-w-36"
+            >
+              {job.targets.map((target) => (
+                <option key={target} value={target}>
+                  {labelForMime(target)}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              data-testid="convert-button"
+              onClick={() => void runJob(job.id)}
+              disabled={!job.target || busy}
+              className="btn-primary"
+            >
+              {job.status === 'done' || job.status === 'failed' || job.status === 'cancelled'
+                ? 'Convert again'
+                : 'Convert'}
+            </button>
+            <AnimatePresence initial={false}>
+              {busy && (
+                <motion.button
+                  key="cancel"
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.9 }}
+                  transition={{ duration: 0.15 }}
+                  type="button"
+                  data-testid="cancel-button"
+                  onClick={() => cancelJob(job.id)}
+                  className="btn-outline"
                 >
-                  ({sizeDelta > 0 ? '+' : ''}
-                  {sizeDelta.toFixed(0)}%)
-                </span>
+                  Cancel
+                </motion.button>
               )}
-              {job.result.dimensions && (
-                <span className="text-slate-400" data-testid="result-dimensions">
-                  · {job.result.dimensions.width}×{job.result.dimensions.height}
-                </span>
-              )}
-              {job.result.duration !== undefined && (
-                <span className="text-slate-400" data-testid="result-duration">
-                  · {formatSeconds(job.result.duration)}
-                </span>
-              )}
-            </p>
-            {handlerLabel && <p className="text-xs text-slate-500">{handlerLabel}</p>}
-            {job.result.warnings.length > 0 && (
-              <ul className="mt-1.5 flex flex-col gap-1">
-                {job.result.warnings.map((warning) => (
-                  <li
-                    key={warning}
-                    className="flex gap-1.5 text-xs text-amber-200/90"
-                    data-testid="result-warning"
-                  >
-                    <span aria-hidden="true">⚠</span>
-                    <span>{warning}</span>
-                  </li>
-                ))}
-              </ul>
+            </AnimatePresence>
+            <button
+              type="button"
+              data-testid="options-toggle"
+              onClick={() => setShowOptions((v) => !v)}
+              className="btn-ghost"
+              aria-expanded={showOptions}
+              aria-controls={drawerId}
+            >
+              {showOptions ? 'Hide options' : 'Options'}
+            </button>
+            {!showOptions && summary && (
+              <span className="text-xs text-slate-400" data-testid="options-summary">
+                {summary}
+              </span>
             )}
           </div>
-          <a
-            href={resultUrl}
-            download={job.result.name}
-            className="btn-primary self-start sm:self-center"
-            data-testid="download-link"
+        )}
+
+        <AnimatePresence initial={false}>
+          {showOptions && job.targets.length > 0 && (
+            <motion.div
+              key="drawer"
+              id={drawerId}
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{
+                height: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+                opacity: { duration: 0.2 },
+              }}
+              className="overflow-hidden"
+            >
+              <OptionsDrawer job={job} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence initial={false}>
+          {busy && (
+            <motion.div
+              key="progress"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              className="overflow-hidden"
+            >
+              <div className="mt-4">
+                <p className="flex justify-between text-xs text-slate-400">
+                  <span>
+                    {phaseLabel}
+                    {handlerLabel && job.status === 'running' ? ` · ${handlerLabel}` : ''}
+                  </span>
+                  {!indeterminate && <span className="tabular-nums">{percent}%</span>}
+                </p>
+                <div
+                  className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800"
+                  role="progressbar"
+                  aria-label={phaseLabel}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  {...(indeterminate ? {} : { 'aria-valuenow': percent })}
+                >
+                  {indeterminate ? (
+                    <div className="progress-indeterminate h-full w-1/3 rounded-full bg-sky-400" />
+                  ) : (
+                    <motion.div
+                      className="h-full rounded-full bg-sky-400"
+                      animate={{ width: `${percent}%` }}
+                      transition={{ ease: 'easeOut', duration: 0.25 }}
+                    />
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {job.status === 'cancelled' && (
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="mt-3 text-sm text-slate-400"
           >
-            Download
-          </a>
-        </motion.div>
-      )}
+            Cancelled. Nothing was written.
+          </motion.p>
+        )}
+
+        {job.status === 'failed' && job.error && (
+          <motion.div
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+            className="mt-4 rounded-xl border border-rose-400/20 bg-rose-950/40 p-3 text-sm"
+            data-testid="job-error"
+            role="alert"
+          >
+            <p className="text-rose-100">{job.error.message}</p>
+            {job.error.detail && (
+              <details className="mt-1.5">
+                <summary className="cursor-pointer text-xs text-rose-300/80 select-none">
+                  Technical detail
+                </summary>
+                <pre className="mt-1 max-h-40 overflow-auto font-mono text-xs whitespace-pre-wrap text-rose-300/70">
+                  {job.error.detail}
+                </pre>
+              </details>
+            )}
+          </motion.div>
+        )}
+
+        {job.status === 'done' && job.result && resultUrl && (
+          <motion.div
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-4 flex flex-col gap-3 rounded-xl border border-slate-800/80 bg-slate-950/50 p-3 sm:flex-row sm:items-center sm:gap-4"
+            data-testid="job-result"
+          >
+            {resultKind === 'image' && (
+              <img
+                src={resultUrl}
+                alt=""
+                className="size-16 shrink-0 rounded-lg bg-slate-800 object-cover"
+              />
+            )}
+            {resultKind === 'video' && (
+              <video
+                src={resultUrl}
+                controls
+                preload="metadata"
+                className="h-24 max-w-full shrink-0 rounded-lg bg-slate-800 sm:max-w-44"
+                data-testid="result-video"
+              />
+            )}
+            {resultKind === 'audio' && (
+              <audio
+                src={resultUrl}
+                controls
+                preload="metadata"
+                className="h-10 w-full max-w-64 shrink-0"
+              />
+            )}
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="flex flex-wrap items-baseline gap-x-1.5">
+                <span className="font-medium">{labelForMime(job.result.mime)}</span>
+                <span className="text-slate-300">{formatBytes(job.result.blob.size)}</span>
+                {sizeDelta !== null && (
+                  <span
+                    className={`tabular-nums ${sizeDelta <= 0 ? 'text-emerald-300' : 'text-amber-300'}`}
+                  >
+                    ({sizeDelta > 0 ? '+' : ''}
+                    {sizeDelta.toFixed(0)}%)
+                  </span>
+                )}
+                {job.result.dimensions && (
+                  <span className="text-slate-400" data-testid="result-dimensions">
+                    · {job.result.dimensions.width}×{job.result.dimensions.height}
+                  </span>
+                )}
+                {job.result.duration !== undefined && (
+                  <span className="text-slate-400" data-testid="result-duration">
+                    · {formatSeconds(job.result.duration)}
+                  </span>
+                )}
+              </p>
+              {handlerLabel && <p className="text-xs text-slate-500">{handlerLabel}</p>}
+              {job.result.warnings.length > 0 && (
+                <ul className="mt-1.5 flex flex-col gap-1">
+                  {job.result.warnings.map((warning) => (
+                    <li
+                      key={warning}
+                      className="flex gap-1.5 text-xs text-amber-200/90"
+                      data-testid="result-warning"
+                    >
+                      <span aria-hidden="true">⚠</span>
+                      <span>{warning}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <a
+              href={resultUrl}
+              download={job.result.name}
+              className="btn-primary self-start sm:self-center"
+              data-testid="download-link"
+            >
+              Download
+            </a>
+          </motion.div>
+        )}
+      </AutoHeight>
     </motion.li>
   );
 }
