@@ -17,14 +17,15 @@ const fade = {
   transition: { duration: 0.15 },
 };
 
-/** The two links and the experimental switch. Icon-only on phones once the page is focused. */
+/** The two links and the experimental switch. Icon-only once the page is focused. */
 function Tools({ compact }: { compact: boolean }) {
-  const textClass = compact ? 'max-sm:sr-only' : '';
+  const textClass = compact ? 'sr-only' : '';
+  const linkClass = compact ? 'btn-outline size-9 p-0' : 'btn-outline max-sm:px-2';
   return (
     <div className={`flex flex-wrap items-center gap-2 ${compact ? 'shrink-0' : ''}`}>
       <Link
         to="/how-it-works"
-        className={`btn-outline ${compact ? 'max-sm:size-9 max-sm:p-0' : 'max-sm:px-2'}`}
+        className={linkClass}
         data-testid="open-how-it-works"
         title="How it works"
       >
@@ -33,14 +34,14 @@ function Tools({ compact }: { compact: boolean }) {
       </Link>
       <Link
         to="/capabilities"
-        className={`btn-outline ${compact ? 'max-sm:size-9 max-sm:p-0' : 'max-sm:px-2'}`}
+        className={linkClass}
         data-testid="open-capabilities"
         title="Capabilities"
       >
         <PropertyGlyph icon="cpu" className="size-4" toned />
         <span className={textClass}>Capabilities</span>
       </Link>
-      <ExperimentalSwitch className={compact ? '' : 'ml-auto'} />
+      <ExperimentalSwitch className={compact ? '' : 'ml-auto'} hideLabel={compact} />
     </div>
   );
 }
@@ -64,7 +65,13 @@ function Hero({ compact }: { compact: boolean }) {
           >
             <Brand className="size-7 shrink-0" />
             <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight sm:text-2xl">
-              Convert files<span className="text-slate-500">…</span>
+              <span className="sm:hidden">
+                Convert files<span className="text-slate-500">…</span>
+              </span>
+              <span className="hidden sm:inline">
+                Convert files{' '}
+                <strong className="font-extrabold text-white">without uploading</strong> them.
+              </span>
             </h1>
             <Tools compact />
           </motion.section>
@@ -95,17 +102,21 @@ function Hero({ compact }: { compact: boolean }) {
 }
 
 /**
- * Three bands: the introduction at the top, the drop zone and the files centred in whatever
- * height the viewport spares, and the format map pinned to the bottom. With files on the page
- * the introduction and the drop zone shrink and the map folds, so the files get the room; an
- * empty list brings everything back.
+ * Three bands: the introduction at the top, the drop zone and the files in the middle, and the
+ * format map pinned to the bottom. Empty, the drop zone is centred in whatever height the
+ * viewport spares. With files on the page the introduction and the drop zone shrink and move up
+ * under the title, the map folds, and the files become the focal point below; an empty list
+ * brings everything back.
  */
 export function ConvertPage() {
   const compact = useJobs((state) => state.jobs.length > 0);
   return (
     <>
       <Hero compact={compact} />
-      <div className="flex flex-1 flex-col justify-center gap-8" data-testid="work-area">
+      <div
+        className={`flex flex-1 flex-col ${compact ? 'justify-start gap-4' : 'justify-center gap-8'}`}
+        data-testid="work-area"
+      >
         <motion.div layout="position" transition={settle}>
           <DropZone compact={compact} />
         </motion.div>
@@ -113,9 +124,24 @@ export function ConvertPage() {
           <JobList />
         </motion.div>
       </div>
-      <div className="mt-auto">
-        <FormatExplorer compact={compact} />
-      </div>
+      {/* With files on the page the map moves to the footer; here it folds away entirely. */}
+      <AnimatePresence initial={false}>
+        {!compact && (
+          <motion.div
+            key="formats"
+            className="mt-auto overflow-hidden"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{
+              height: { duration: 0.28, ease: [0.22, 1, 0.36, 1] },
+              opacity: { duration: 0.2 },
+            }}
+          >
+            <FormatExplorer />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 }

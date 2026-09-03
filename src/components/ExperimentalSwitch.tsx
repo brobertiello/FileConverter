@@ -8,7 +8,14 @@ import { InfoTip } from './InfoTip';
  * Offers the experimental conversions: contact sheets, waveforms and spectrograms, image
  * sequences. Remembered in this browser; flipping it re-plans the files already on the page.
  */
-export function ExperimentalSwitch({ className = '' }: { className?: string }) {
+export function ExperimentalSwitch({
+  className = '',
+  hideLabel = false,
+}: {
+  className?: string;
+  /** Icon and switch only; the "i" still explains it. */
+  hideLabel?: boolean;
+}) {
   const on = useJobs((state) => state.settings.experimental);
   return (
     <label
@@ -25,8 +32,8 @@ export function ExperimentalSwitch({ className = '' }: { className?: string }) {
       />
       <span className="inline-flex items-center gap-1 sm:gap-1.5">
         <PropertyGlyph icon="flask" className="size-3.5" toned />
-        <span className="hidden sm:inline">Experimental</span>
-        <span className="sr-only sm:hidden">Experimental conversions</span>
+        <span className={hideLabel ? 'sr-only' : 'hidden sm:inline'}>Experimental</span>
+        {!hideLabel && <span className="sr-only sm:hidden">Experimental conversions</span>}
       </span>
       <InfoTip
         text={HELP.experimental}

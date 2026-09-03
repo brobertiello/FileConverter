@@ -346,15 +346,36 @@ test.describe('pages', () => {
     await expect(page.getByTestId('format-explorer')).toHaveAttribute('data-open', 'true');
     await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
     await expect(page.getByTestId('hero')).toHaveAttribute('data-compact', 'true');
-    await expect(page.getByTestId('hero')).toContainText('Convert files…');
-    await expect(page.getByTestId('hero')).not.toContainText('without uploading');
+    await expect(page.getByTestId('hero')).toContainText('without uploading');
+    await expect(page.getByTestId('hero')).not.toContainText('converted by your own browser');
     await expect(page.getByTestId('drop-zone')).toHaveAttribute('data-compact', 'true');
-    await expect(page.getByTestId('format-explorer')).toHaveAttribute('data-open', 'false');
-    // The tools are still there, on the title's row.
-    await expect(page.getByTestId('open-capabilities')).toBeVisible();
-    await page.getByRole('button', { name: /^Remove / }).click();
+    // The Formats section leaves the page; a "Formats" control in the footer unfolds the map.
+    await expect(page.getByTestId('format-explorer')).toHaveCount(0);
+    await expect(page.getByTestId('footer-formats-map')).toHaveCSS('height', '0px');
+    await expect(page.getByTestId('info-formats-footer')).toBeVisible();
+    await page.getByTestId('footer-formats').click();
+    await expect(page.getByTestId('footer-formats-map')).not.toHaveCSS('height', '0px');
+    await expect(
+      page.locator(
+        '[data-testid="footer-formats-map"] [data-testid="format-chip"][data-mime="image/png"]'
+      )
+    ).toBeVisible();
+    // Adding another file folds the map again.
+    await page.getByTestId('file-input').setInputFiles(fixture('pattern-p3-exif.png'));
+    await expect(page.getByTestId('footer-formats-map')).toHaveCSS('height', '0px');
+    // The tools are still there, icon-only on the title's row, and the drop zone sits right
+    // under the title with the files below it.
+    const capabilities = page.getByTestId('open-capabilities');
+    await expect(capabilities).toBeVisible();
+    expect((await capabilities.boundingBox())!.width).toBeLessThan(48);
+    const hero = await page.getByTestId('hero').boundingBox();
+    const drop = await page.getByTestId('drop-zone').boundingBox();
+    expect(drop!.y - (hero!.y + hero!.height)).toBeLessThan(60);
+    await page.getByTestId('clear-all').click();
+    await page.getByTestId('clear-all').click();
     await expect(page.getByTestId('hero')).toHaveAttribute('data-compact', 'false');
     await expect(page.getByTestId('format-explorer')).toHaveAttribute('data-open', 'true');
+    await expect(page.getByTestId('footer-formats')).toHaveCount(0);
     await expect(page.getByTestId('drop-zone-privacy')).toBeVisible();
   });
 
@@ -371,10 +392,21 @@ test.describe('pages', () => {
       const choose = await page.getByTestId('choose-files').boundingBox();
       const paste = await page.getByTestId('paste-button').boundingBox();
       expect(choose!.width / paste!.width).toBeGreaterThan(1.7);
-      // The tool links keep their icons only.
+      // The tool links keep their icons only, and Formats in the footer opens the modal.
       const link = page.getByTestId('open-capabilities');
       await expect(link).toBeVisible();
       expect((await link.boundingBox())!.width).toBeLessThan(48);
+      await page.getByTestId('footer-formats').click();
+      await expect(page.getByTestId('modal-formats')).toBeVisible();
+    });
+
+    test('the file toolbar stays on one row', async ({ page }) => {
+      await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
+      await expect(page.getByTestId('job-card')).toHaveAttribute('data-status', 'ready');
+      const count = await page.getByTestId('job-toolbar').getByRole('heading').boundingBox();
+      const clear = await page.getByRole('button', { name: 'Clear' }).boundingBox();
+      const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+      expect(Math.abs(middle(count!) - middle(clear!))).toBeLessThan(4);
     });
 
     test('the Formats header opens the map as a modal instead of unfolding it', async ({
@@ -427,6 +459,34 @@ test.describe('pages', () => {
     await page.getByTestId('measure-button').click();
     await expect(page.getByTestId('implication-video')).toBeVisible({ timeout: 90_000 });
     await expect(page.getByTestId('implication-image')).toContainText('WebP');
+  });
+
+  test('removing and clearing ask twice, in place', async ({ page }) => {
+    await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
+    await expect(page.getByTestId('job-card')).toHaveAttribute('data-status', 'ready');
+    const remove = page.getByTestId('remove-job');
+    const clear = page.getByTestId('clear-all');
+    await expect(clear).toHaveText('Clear');
+    await clear.click();
+    await expect(clear).toHaveAttribute('data-armed', 'true');
+    await expect(clear).toHaveText('Confirm');
+    await expect(clear).toHaveAccessibleName('Confirm clearing every file');
+    // A press elsewhere disarms it, and the file is still there.
+    await page.getByTestId('hero').click();
+    await expect(clear).toHaveAttribute('data-armed', 'false');
+    await expect(clear).toHaveText('Clear');
+    await expect(page.getByTestId('job-card')).toHaveCount(1);
+    // Escape disarms too.
+    await remove.click();
+    await expect(remove).toHaveAttribute('data-armed', 'true');
+    await expect(remove).toHaveAccessibleName('Confirm removing pattern.png');
+    await page.keyboard.press('Escape');
+    await expect(remove).toHaveAttribute('data-armed', 'false');
+    await expect(page.getByTestId('job-card')).toHaveCount(1);
+    // Two presses remove.
+    await remove.click();
+    await remove.click();
+    await expect(page.getByTestId('job-card')).toHaveCount(0);
   });
 
   test('the format map at the bottom of the page lights up what a format can become', async ({

@@ -4,6 +4,7 @@ import { downloadBlob, zipResults } from '../core/download';
 import { formatForMime } from '../core/formats';
 import { createSequence, runAll } from '../core/run';
 import { useJobs } from '../store/jobs';
+import { ConfirmButton } from './ConfirmButton';
 import { HELP } from './help';
 import { PropertyGlyph } from './icons';
 import { InfoTip } from './InfoTip';
@@ -81,15 +82,20 @@ export function JobList() {
       </p>
 
       {jobs.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <h3 className="text-sm font-medium text-slate-300">
+        <div
+          className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-2 sm:gap-x-3"
+          data-testid="job-toolbar"
+        >
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-4">
+            <h3 className="text-xs font-medium whitespace-nowrap text-slate-300 sm:text-sm">
               {jobs.length} {jobs.length === 1 ? 'file' : 'files'}
-              {done.length > 0 && <span className="text-slate-500"> · {done.length} done</span>}
+              {done.length > 0 && (
+                <span className="hidden text-slate-500 sm:inline"> · {done.length} done</span>
+              )}
             </h3>
             <PrivacySwitch />
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-1.5 gap-y-2 sm:gap-2">
             <AnimatePresence initial={false}>
               {experimental && sequenceable.length >= 2 && (
                 <motion.span
@@ -134,13 +140,21 @@ export function JobList() {
               data-testid="convert-all"
               onClick={() => void runAll()}
               disabled={readyCount === 0}
-              className="btn-primary"
+              className="btn-primary max-sm:px-2"
             >
               Convert all
             </button>
-            <button type="button" onClick={clear} className="btn-ghost">
+            <ConfirmButton
+              onConfirm={clear}
+              className="btn-ghost max-sm:px-2"
+              armedClassName="btn bg-rose-500 font-semibold text-white hover:bg-rose-400 max-sm:px-2"
+              label="Clear"
+              armedLabel="Confirm clearing every file"
+              testId="clear-all"
+              armedChildren="Confirm"
+            >
               Clear
-            </button>
+            </ConfirmButton>
           </div>
         </div>
       )}

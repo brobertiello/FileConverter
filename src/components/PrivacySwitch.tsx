@@ -7,7 +7,7 @@ export function PrivacySwitch() {
   const stripAll = useJobs((state) => state.settings.stripAllMetadata);
   const setSettings = useJobs((state) => state.setSettings);
   return (
-    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-300 select-none">
+    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium whitespace-nowrap text-slate-300 select-none sm:gap-2">
       <input
         type="checkbox"
         role="switch"

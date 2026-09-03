@@ -3,8 +3,8 @@ import { Popover } from './Popover';
 import { usePopover } from './usePopover';
 
 /**
- * A small "i" that explains the thing it sits next to. Opens on hover and on keyboard focus,
- * toggles on tap, closes on Escape, scroll or a click elsewhere. The text is always in the
+ * A small "i" that explains the thing it sits next to. Opens on mouse hover and on keyboard
+ * focus, toggles on tap or click, closes on Escape, scroll or a press elsewhere. The text is always in the
  * accessibility tree through aria-describedby, whether or not the bubble is showing.
  */
 export function InfoTip({
@@ -37,9 +37,17 @@ export function InfoTip({
         aria-describedby={id}
         aria-expanded={popover.open}
         data-testid={testId}
-        onMouseEnter={show}
-        onMouseLeave={popover.hide}
-        onFocus={show}
+        onPointerEnter={(event) => {
+          if (event.pointerType === 'mouse') show();
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === 'mouse') popover.hide();
+        }}
+        onFocus={() => {
+          // Keyboard focus opens the tip; the focus a tap or a click gives a button does not,
+          // or a tap would open it and then toggle it straight back off.
+          if (button.current?.matches(':focus-visible')) show();
+        }}
         onBlur={popover.hide}
         onClick={(event) => {
           event.preventDefault();

@@ -488,12 +488,18 @@ drop zone and both modals already state.
 
 With files on the page the introduction is in the way, so the page has two states driven by
 `jobs.length` (2026-09-03). Empty: the full hero (title, subtitle, tools on their own row), the
-tall drop zone and the Formats map as the user left it. Focused: one row with "Convert files…"
-and the tools (icon-only on phones), no subtitle, a one-line drop zone on wide screens and a
-two-thirds "Choose files" plus one-third "Paste" pair on phones, and the map folded (it can
-still be opened, without that being remembered). Emptying the list brings everything back.
-The two hero and drop-zone states crossfade inside an animated height (`AutoHeight` with
-`AnimatePresence mode="wait"`), so the layout change is a settle rather than a jump.
+drop zone centred in the spare height and the Formats map at the bottom as the user left it.
+Focused: the title on one row with the tools beside it as icons only (phones shorten it to
+"Convert files…"), no subtitle, the drop zone directly under the title (a one-line drop row on
+wide screens, a two-thirds "Choose files" plus one-third "Paste" pair on phones) and the file
+list right below it as the focal point. The Formats section leaves the page: a small "Formats"
+control with its "i" sits in the footer instead, opening the modal on phones and unfolding the
+map above the footer row on wide screens; that fold closes whenever the list changes, so adding
+a file never leaves the map up. On phones the file toolbar (count, strip switch, Convert all,
+Clear) fits one row: the count hides its "· N done" and the buttons lose some padding.
+Emptying the list brings everything back. The two hero and drop-zone states crossfade inside
+an animated height (`AutoHeight` with `AnimatePresence mode="wait"`), so the layout change is a
+settle rather than a jump.
 
 Two modal fixes from phone use: the native dialog now has `overflow: hidden` (the UA default
 is `auto`, which let the whole panel scroll off-screen when 100vh reached behind the browser
@@ -501,3 +507,16 @@ chrome) and a `100dvh` height, the panel caps at `88dvh`, and the page behind is
 fixed body as well as `overflow: hidden` on the root, since iOS Safari scrolls through the
 latter. On phones the modal lead moves behind an "i" beside the title so the header stays one
 line.
+
+## D52 — Destructive presses ask twice, in place; tips open by pointer type
+
+Remove (×) and Clear act on the second press (2026-09-03). The first turns the button red (the ×
+keeps its glyph, Clear reads "Confirm") and a press anywhere else, Escape or leaving the button
+disarms it (`ConfirmButton`). No dialog: a confirmation modal for a two-file list would weigh
+more than the mistake it prevents, and the red state sits right where the finger already is.
+
+The "i" tips open on mouse hover and on keyboard focus (`:focus-visible`) and toggle on tap or
+click. They used to open on the emulated `mouseenter` a tap sends and then toggle straight back
+off on the click that follows, so on phones they looked broken. The bubble is also clamped to
+the viewport for both alignments; an end-aligned bubble from an anchor in the middle of a phone
+screen used to run off the right edge.

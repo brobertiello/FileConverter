@@ -7,6 +7,7 @@ import { cancelJob, registry, runJob, selectTarget } from '../core/run';
 import type { ConvertPhase, MimeType } from '../core/types';
 import { useJobs, type Job, type JobStatus } from '../store/jobs';
 import { AutoHeight } from './AutoHeight';
+import { ConfirmButton } from './ConfirmButton';
 import { HELP } from './help';
 import { PropertyGlyph } from './icons';
 import { InfoTip } from './InfoTip';
@@ -176,11 +177,27 @@ export function JobCard({ job }: { job: Job }) {
               {status.label}
             </motion.span>
           </AnimatePresence>
-          <button
-            type="button"
-            onClick={() => removeJob(job.id)}
+          <ConfirmButton
+            onConfirm={() => removeJob(job.id)}
             className="btn-icon -mt-1 -mr-1"
-            aria-label={`Remove ${job.file.name}`}
+            armedClassName="btn-icon -mt-1 -mr-1 bg-rose-500 text-white hover:bg-rose-400 hover:text-white"
+            label={`Remove ${job.file.name}`}
+            armedLabel={`Confirm removing ${job.file.name}`}
+            title="Remove"
+            armedTitle="Press again to remove"
+            testId="remove-job"
+            armedChildren={
+              <svg
+                viewBox="0 0 20 20"
+                className="size-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                aria-hidden="true"
+              >
+                <path strokeLinecap="round" d="m5 5 10 10M15 5 5 15" />
+              </svg>
+            }
           >
             <svg
               viewBox="0 0 20 20"
@@ -192,7 +209,7 @@ export function JobCard({ job }: { job: Job }) {
             >
               <path strokeLinecap="round" d="m5 5 10 10M15 5 5 15" />
             </svg>
-          </button>
+          </ConfirmButton>
         </div>
 
         {job.status === 'unsupported' && (

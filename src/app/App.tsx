@@ -1,6 +1,7 @@
 import { MotionConfig } from 'motion/react';
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Footer } from '../components/Footer';
 import { FormatMap } from '../components/FormatMap';
 import { Modal } from '../components/Modal';
 import { CapabilitiesPage } from '../pages/CapabilitiesPage';
@@ -49,20 +50,7 @@ export function App() {
           </Routes>
         </main>
 
-        <footer className="border-t border-slate-800/80">
-          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-4 text-xs text-slate-500 sm:px-6">
-            <p data-testid="footer-credit">
-              Developed by{' '}
-              <a
-                href="https://brobertiello.com"
-                className="font-medium text-slate-300 transition hover:text-white"
-              >
-                Brandon Robertiello
-              </a>
-            </p>
-            <p>Free software · AGPL-3.0 · v{__APP_VERSION__}</p>
-          </div>
-        </footer>
+        <Footer />
 
         <Modal
           open={pathname === '/how-it-works'}

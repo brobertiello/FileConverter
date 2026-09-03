@@ -18,18 +18,23 @@ export interface Placement {
 const GAP = 6;
 
 export function placeBelow(
-  anchor: DOMRect,
+  anchor: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>,
   width: number,
   estimatedHeight: number,
-  align: 'start' | 'end'
+  align: 'start' | 'end',
+  viewport: { width: number; height: number } = {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  }
 ): Placement {
-  const viewportWidth = window.innerWidth;
-  const viewportHeight = window.innerHeight;
+  const viewportWidth = viewport.width;
+  const viewportHeight = viewport.height;
   const w = Math.min(width, viewportWidth - 16);
   const placement: Placement = { width: w };
-  if (align === 'start') placement.left = Math.max(8, Math.min(anchor.left, viewportWidth - 8 - w));
-  else if (anchor.right - w >= 8) placement.right = viewportWidth - anchor.right;
-  else placement.left = Math.max(8, anchor.left);
+  // Right-aligned under the anchor when that fits; otherwise slid left just enough to stay on
+  // screen, which is what an anchor in the middle of a phone screen needs.
+  if (align === 'end' && anchor.right - w >= 8) placement.right = viewportWidth - anchor.right;
+  else placement.left = Math.max(8, Math.min(anchor.left, viewportWidth - 8 - w));
   if (anchor.bottom + GAP + estimatedHeight <= viewportHeight) placement.top = anchor.bottom + GAP;
   else placement.bottom = viewportHeight - anchor.top + GAP;
   return placement;
