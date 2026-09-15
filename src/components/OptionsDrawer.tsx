@@ -19,9 +19,9 @@ import { DEFAULT_JPEG_QUALITY } from '../handlers/image/shared/encoders/jpeg';
 import { DEFAULT_WEBP_QUALITY } from '../handlers/image/shared/encoders/webp';
 import { attachBackground } from '../core/run';
 import { useJobs, type Job } from '../store/jobs';
+import { ENGINE } from './engines';
 import { HELP } from './help';
 import { InfoTip } from './InfoTip';
-import { PropertiesPanel } from './PropertiesPanel';
 import {
   AUDIO_BITRATES,
   AUDIO_DEFAULT_BITRATE,
@@ -36,8 +36,11 @@ import {
   compact,
   forcesReencode,
   resizeMode,
+  type CodecChoice,
   type ResizeMode,
 } from './optionsSummary';
+import { Select, type SelectOption } from './Select';
+import { EXPERIMENTAL_BADGE } from './TargetOptions';
 
 const LOSSLESS_CAPABLE: ReadonlySet<string> = new Set(['image/webp', 'image/avif']);
 const EFFORT_CAPABLE: ReadonlySet<string> = new Set([
@@ -68,6 +71,37 @@ const IMAGE_SIZE_PRESETS: Array<{ label: string; width: number; height: number }
   { label: 'Square', width: 1080, height: 1080 },
   { label: 'Small strip', width: 800, height: 200 },
 ];
+
+/** The video frame sizes on offer, after whatever "as the source" option a field starts with. */
+const FRAME_PRESETS: readonly SelectOption[] = [
+  { value: '1080p', label: '1920×1080', hint: 'landscape' },
+  { value: '720p', label: '1280×720', hint: 'landscape' },
+  { value: 'square', label: '1080×1080', hint: 'square' },
+  { value: 'vertical', label: '1080×1920', hint: 'vertical' },
+];
+const DEFAULT_BADGE = { badge: 'default' } as const;
+const RATE_HINTS: Readonly<Record<number, string>> = {
+  48000: 'video',
+  44100: 'CD',
+  8000: 'telephone',
+};
+/** Swatches for the spectrogram colour maps, quiet on the left, loud on the right. */
+const COLOR_MAPS = {
+  magma: 'linear-gradient(90deg, #000004, #3b0f70, #8c2981, #de4968, #fe9f6d, #fcfdbf)',
+  viridis: 'linear-gradient(90deg, #440154, #3b528b, #21918c, #5ec962, #fde725)',
+  gray: 'linear-gradient(90deg, #000000, #ffffff)',
+} as const;
+
+/** "H.264 (plays everywhere)" as a name with its aside as the hint, in the re-encode colour. */
+function codecOption(choice: CodecChoice): SelectOption {
+  const match = /^(.*?)\s*\((.*)\)$/.exec(choice.label);
+  return {
+    value: choice.value,
+    label: match ? match[1]! : choice.label,
+    ...(match ? { hint: match[2]! } : {}),
+    dot: ENGINE.native.dot,
+  };
+}
 
 /** A labelled control: the label text sits above the field. */
 function Field({
@@ -111,7 +145,7 @@ function Check({
 
 function GroupLabel({ children, info }: { children: ReactNode; info?: ReactNode }) {
   return (
-    <p className="section-label flex items-center justify-between gap-2 pt-1 sm:col-span-2">
+    <p className="section-label flex items-center justify-between gap-2 pt-1 not-first:pt-3">
       <span>{children}</span>
       {info && <InfoTip text={info} className="normal-case tracking-normal" />}
     </p>
@@ -119,13 +153,16 @@ function GroupLabel({ children, info }: { children: ReactNode; info?: ReactNode 
 }
 
 function Note({ children }: { children: ReactNode }) {
-  return <p className="text-xs text-slate-500 sm:col-span-2">{children}</p>;
+  return <p className="text-xs text-slate-500">{children}</p>;
 }
 
+/**
+ * The options for one job, group by group (video, picture, animation, audio, frame, sequence,
+ * image), in one column: it lives in the inspector, which is narrow. The properties table and
+ * the "apply to all" button sit under it there.
+ */
 export function OptionsDrawer({ job }: { job: Job }) {
   const updateJob = useJobs((state) => state.updateJob);
-  const applyOptionsToAll = useJobs((state) => state.applyOptionsToAll);
-  const jobCount = useJobs((state) => state.jobs.length);
   const experimental = useJobs((state) => state.settings.experimental);
 
   const { options, target } = job;
@@ -220,35 +257,36 @@ export function OptionsDrawer({ job }: { job: Job }) {
   };
 
   return (
-    <div
-      className="mt-3 grid gap-x-4 gap-y-3 rounded-xl border border-slate-800/80 bg-slate-950/60 p-4 text-sm sm:grid-cols-2"
-      data-testid="options-drawer"
-    >
+    <div className="grid gap-3 text-sm" data-testid="options-drawer">
       {isVideoTarget && (
         <>
           <GroupLabel info={isSynthVideo ? HELP.group.videoDrawn : HELP.group.video}>
             Video
           </GroupLabel>
           <Field label="Video codec" info={HELP.field.codec}>
-            <select
-              className="field"
-              data-testid="video-codec"
+            <Select
+              label="Video codec"
+              testId="video-codec"
               value={options.videoCodec ?? ''}
-              onChange={(e) =>
-                set({ videoCodec: (e.target.value || undefined) as VideoCodecChoice | undefined })
+              onChange={(value) =>
+                set({ videoCodec: (value || undefined) as VideoCodecChoice | undefined })
               }
-            >
-              <option value="">
-                {isSynthVideo
-                  ? `Default for ${labelForMime(target)}`
-                  : `Keep the source codec when ${labelForMime(target)} allows it`}
-              </option>
-              {codecChoices.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+              options={[
+                isSynthVideo
+                  ? {
+                      value: '',
+                      label: `Default for ${labelForMime(target)}`,
+                      dot: ENGINE.native.dot,
+                    }
+                  : {
+                      value: '',
+                      label: 'Keep the source codec',
+                      hint: `when ${labelForMime(target)} can hold it`,
+                      dot: ENGINE.remux.dot,
+                    },
+                ...codecChoices.map(codecOption),
+              ]}
+            />
           </Field>
           {!isSynthVideo && (
             <Check
@@ -341,18 +379,17 @@ export function OptionsDrawer({ job }: { job: Job }) {
         <>
           <GroupLabel info={HELP.group.still}>Picture</GroupLabel>
           <Field label="What to show" info={HELP.field.stillSource}>
-            <select
-              className="field"
-              data-testid="still-source"
+            <Select
+              label="What to show"
+              testId="still-source"
               value={stillSource}
-              onChange={(e) =>
-                set({ stillSource: e.target.value as ConvertOptions['stillSource'] })
-              }
-            >
-              {hasArt && <option value="artwork">The cover art in the file</option>}
-              <option value="color">A solid colour</option>
-              <option value="image">A picture of your choice</option>
-            </select>
+              onChange={(value) => set({ stillSource: value as ConvertOptions['stillSource'] })}
+              options={[
+                ...(hasArt ? [{ value: 'artwork', label: 'The cover art in the file' }] : []),
+                { value: 'color', label: 'A solid colour' },
+                { value: 'image', label: 'A picture of your choice' },
+              ]}
+            />
           </Field>
           {stillSource === 'image' && (
             <Field label={job.attachment ? `Picture: ${job.attachment.file.name}` : 'Picture file'}>
@@ -371,47 +408,42 @@ export function OptionsDrawer({ job }: { job: Job }) {
           )}
           {stillSource !== 'color' && (
             <Field label="Fit" info={HELP.field.fit}>
-              <select
-                className="field"
-                data-testid="still-fit"
+              <Select
+                label="Fit"
+                testId="still-fit"
                 value={options.stillFit ?? 'contain'}
-                onChange={(e) =>
+                onChange={(value) =>
                   set({
                     stillFit:
-                      e.target.value === 'contain'
-                        ? undefined
-                        : (e.target.value as ConvertOptions['stillFit']),
+                      value === 'contain' ? undefined : (value as ConvertOptions['stillFit']),
                   })
                 }
-              >
-                <option value="contain">Fit inside the frame</option>
-                <option value="cover">Fill the frame (crops the edges)</option>
-                <option value="blur">Fit over a blurred copy of itself</option>
-              </select>
+                options={[
+                  { value: 'contain', label: 'Fit inside the frame' },
+                  { value: 'cover', label: 'Fill the frame', hint: 'crops the edges' },
+                  { value: 'blur', label: 'Fit over a blurred copy of itself' },
+                ]}
+              />
             </Field>
           )}
           <Field label="Frame size" info={HELP.field.framePreset}>
-            <select
-              className="field"
-              data-testid="frame-preset"
+            <Select
+              label="Frame size"
+              testId="frame-preset"
               value={options.framePreset ?? 'source'}
-              onChange={(e) =>
+              onChange={(value) =>
                 set({
                   framePreset:
-                    e.target.value === 'source'
-                      ? undefined
-                      : (e.target.value as ConvertOptions['framePreset']),
+                    value === 'source' ? undefined : (value as ConvertOptions['framePreset']),
                 })
               }
-            >
-              <option value="source">
-                {stillSource === 'color' ? '1280×720' : "The picture's own size (up to 1920 px)"}
-              </option>
-              <option value="1080p">1920×1080, landscape</option>
-              <option value="720p">1280×720, landscape</option>
-              <option value="square">1080×1080, square</option>
-              <option value="vertical">1080×1920, vertical</option>
-            </select>
+              options={[
+                stillSource === 'color'
+                  ? { value: 'source', label: '1280×720' }
+                  : { value: 'source', label: "The picture's own size", hint: 'up to 1920 px' },
+                ...FRAME_PRESETS,
+              ]}
+            />
           </Field>
           <Check label="Write the title and artist onto the picture" info={HELP.field.titleOverlay}>
             <input
@@ -443,27 +475,27 @@ export function OptionsDrawer({ job }: { job: Job }) {
         <>
           <GroupLabel info={HELP.group.animation}>Animation</GroupLabel>
           <Field label="Play" info={HELP.field.repeat}>
-            <select
-              className="field"
-              data-testid="repeat-select"
+            <Select
+              label="Play"
+              testId="repeat-select"
               value={repeatValue}
-              onChange={(e) => {
-                const value = e.target.value;
+              onChange={(value) => {
                 if (value.startsWith('x'))
                   set({ repeat: Number(value.slice(1)), minSeconds: undefined });
                 else if (value.startsWith('min-'))
                   set({ repeat: undefined, minSeconds: Number(value.slice(4)) });
                 else set({ repeat: undefined, minSeconds: undefined });
               }}
-            >
-              <option value="once">Once (frames keep their own timing)</option>
-              <option value="x2">Twice</option>
-              <option value="x3">3 times</option>
-              <option value="x5">5 times</option>
-              <option value="min-10">Repeat until at least 10 s</option>
-              <option value="min-15">Repeat until at least 15 s</option>
-              <option value="min-30">Repeat until at least 30 s</option>
-            </select>
+              options={[
+                { value: 'once', label: 'Once', hint: 'frames keep their own timing' },
+                { value: 'x2', label: 'Twice' },
+                { value: 'x3', label: '3 times' },
+                { value: 'x5', label: '5 times' },
+                { value: 'min-10', label: 'Repeat until at least 10 s' },
+                { value: 'min-15', label: 'Repeat until at least 15 s' },
+                { value: 'min-30', label: 'Repeat until at least 30 s' },
+              ]}
+            />
           </Field>
           <Field label="Behind transparent areas" info={HELP.field.background}>
             <span className="flex items-center gap-2">
@@ -487,67 +519,71 @@ export function OptionsDrawer({ job }: { job: Job }) {
           <GroupLabel info={HELP.group.audio}>Audio</GroupLabel>
           {LOSSY_AUDIO_TARGETS.has(target) && (
             <Field label="Bitrate" info={HELP.field.audioBitrate}>
-              <select
-                className="field"
-                data-testid="audio-bitrate"
-                value={options.bitrateKbps ?? AUDIO_DEFAULT_BITRATE[target] ?? 192}
-                onChange={(e) => set({ bitrateKbps: Number(e.target.value) })}
-              >
-                {(AUDIO_BITRATES[target] ?? [128, 192, 256]).map((kbps) => (
-                  <option key={kbps} value={kbps}>
-                    {kbps} kbps{kbps === AUDIO_DEFAULT_BITRATE[target] ? ' (default)' : ''}
-                  </option>
-                ))}
-              </select>
+              <Select
+                label="Bitrate"
+                testId="audio-bitrate"
+                value={String(options.bitrateKbps ?? AUDIO_DEFAULT_BITRATE[target] ?? 192)}
+                onChange={(value) => set({ bitrateKbps: Number(value) })}
+                options={(AUDIO_BITRATES[target] ?? [128, 192, 256]).map((kbps) => ({
+                  value: String(kbps),
+                  label: `${kbps} kbps`,
+                  ...(kbps === AUDIO_DEFAULT_BITRATE[target] ? DEFAULT_BADGE : {}),
+                }))}
+              />
             </Field>
           )}
           {PCM_TARGETS.has(target) && (
             <Field label="Sample format" info={HELP.field.pcm}>
-              <select
-                className="field"
-                data-testid="pcm-format"
+              <Select
+                label="Sample format"
+                testId="pcm-format"
                 value={options.pcmFormat ?? ''}
-                onChange={(e) =>
-                  set({ pcmFormat: (e.target.value || undefined) as ConvertOptions['pcmFormat'] })
+                onChange={(value) =>
+                  set({ pcmFormat: (value || undefined) as ConvertOptions['pcmFormat'] })
                 }
-              >
-                <option value="">Keep the source depth (16-bit for compressed sources)</option>
-                <option value="s16">16-bit</option>
-                <option value="s24">24-bit</option>
-                {target === 'audio/wav' && <option value="f32">32-bit float</option>}
-              </select>
+                options={[
+                  {
+                    value: '',
+                    label: 'Keep the source depth',
+                    hint: '16-bit for compressed sources',
+                  },
+                  { value: 's16', label: '16-bit' },
+                  { value: 's24', label: '24-bit' },
+                  ...(target === 'audio/wav' ? [{ value: 'f32', label: '32-bit float' }] : []),
+                ]}
+              />
             </Field>
           )}
           <Field label="Sample rate" info={HELP.field.sampleRate}>
-            <select
-              className="field"
-              data-testid="sample-rate"
-              value={options.sampleRate ?? ''}
-              onChange={(e) => set({ sampleRate: numberOrUndefined(e.target.value) })}
-            >
-              <option value="">Keep</option>
-              {SAMPLE_RATES.map((rate) => (
-                <option key={rate} value={rate}>
-                  {rate / 1000} kHz
-                </option>
-              ))}
-            </select>
+            <Select
+              label="Sample rate"
+              testId="sample-rate"
+              value={options.sampleRate === undefined ? '' : String(options.sampleRate)}
+              onChange={(value) => set({ sampleRate: numberOrUndefined(value) })}
+              options={[
+                { value: '', label: 'Keep' },
+                ...SAMPLE_RATES.map((rate) => ({
+                  value: String(rate),
+                  label: `${rate / 1000} kHz`,
+                  ...(RATE_HINTS[rate] ? { hint: RATE_HINTS[rate] } : {}),
+                })),
+              ]}
+            />
           </Field>
           <Field label="Channels">
-            <select
-              className="field"
-              data-testid="channels"
-              value={options.channels ?? ''}
-              onChange={(e) =>
-                set({
-                  channels: (numberOrUndefined(e.target.value) as 1 | 2 | undefined) ?? undefined,
-                })
+            <Select
+              label="Channels"
+              testId="channels"
+              value={options.channels === undefined ? '' : String(options.channels)}
+              onChange={(value) =>
+                set({ channels: (numberOrUndefined(value) as 1 | 2 | undefined) ?? undefined })
               }
-            >
-              <option value="">Keep</option>
-              <option value="2">Stereo</option>
-              <option value="1">Mono</option>
-            </select>
+              options={[
+                { value: '', label: 'Keep' },
+                { value: '2', label: 'Stereo' },
+                { value: '1', label: 'Mono' },
+              ]}
+            />
           </Field>
           {isVideoInput && <Note>Only the audio track is kept.</Note>}
         </>
@@ -609,17 +645,16 @@ export function OptionsDrawer({ job }: { job: Job }) {
           <GroupLabel info={HELP.group.frame}>Frame</GroupLabel>
           {(experimental || isSheet) && (
             <Field label="What to make" info={HELP.field.frameMode}>
-              <select
-                className="field"
-                data-testid="frame-mode"
+              <Select
+                label="What to make"
+                testId="frame-mode"
                 value={options.frameMode ?? 'single'}
-                onChange={(e) =>
-                  set({ frameMode: e.target.value === 'sheet' ? 'sheet' : undefined })
-                }
-              >
-                <option value="single">One frame</option>
-                <option value="sheet">Contact sheet (experimental)</option>
-              </select>
+                onChange={(value) => set({ frameMode: value === 'sheet' ? 'sheet' : undefined })}
+                options={[
+                  { value: 'single', label: 'One frame' },
+                  { value: 'sheet', label: 'Contact sheet', ...EXPERIMENTAL_BADGE },
+                ]}
+              />
             </Field>
           )}
           {!isSheet && (
@@ -665,23 +700,21 @@ export function OptionsDrawer({ job }: { job: Job }) {
           {isSheet && (
             <>
               <Field label="Layout">
-                <select
-                  className="field"
-                  data-testid="sheet-layout"
+                <Select
+                  label="Layout"
+                  testId="sheet-layout"
                   value={sheet.layout ?? 'grid'}
-                  onChange={(e) =>
+                  onChange={(value) =>
                     setSheet({
-                      layout:
-                        e.target.value === 'grid'
-                          ? undefined
-                          : (e.target.value as SheetOptions['layout']),
+                      layout: value === 'grid' ? undefined : (value as SheetOptions['layout']),
                     })
                   }
-                >
-                  <option value="grid">Grid</option>
-                  <option value="row">One row (filmstrip)</option>
-                  <option value="column">One column</option>
-                </select>
+                  options={[
+                    { value: 'grid', label: 'Grid' },
+                    { value: 'row', label: 'One row', hint: 'filmstrip' },
+                    { value: 'column', label: 'One column' },
+                  ]}
+                />
               </Field>
               <Field label="Frames">
                 <input
@@ -768,36 +801,35 @@ export function OptionsDrawer({ job }: { job: Job }) {
         <>
           <GroupLabel info={HELP.group.sequence}>Sequence</GroupLabel>
           <Field label="Order" info={HELP.field.sequenceOrder}>
-            <select
-              className="field"
-              data-testid="sequence-order"
+            <Select
+              label="Order"
+              testId="sequence-order"
               value={seq.order ?? 'name'}
-              onChange={(e) =>
+              onChange={(value) =>
                 setSequence({
-                  order:
-                    e.target.value === 'name'
-                      ? undefined
-                      : (e.target.value as SequenceOptions['order']),
+                  order: value === 'name' ? undefined : (value as SequenceOptions['order']),
                 })
               }
-            >
-              <option value="name">By file name (natural order)</option>
-              <option value="captured">By capture time (EXIF)</option>
-              <option value="added">As added</option>
-            </select>
+              options={[
+                { value: 'name', label: 'By file name', hint: 'natural order' },
+                { value: 'captured', label: 'By capture time', hint: 'EXIF' },
+                { value: 'added', label: 'As added' },
+              ]}
+            />
           </Field>
           <Field label="Mode" info={HELP.field.sequenceMode}>
-            <select
-              className="field"
-              data-testid="sequence-mode"
+            <Select
+              label="Mode"
+              testId="sequence-mode"
               value={seq.mode ?? 'timelapse'}
-              onChange={(e) =>
-                setSequence({ mode: e.target.value === 'slideshow' ? 'slideshow' : undefined })
+              onChange={(value) =>
+                setSequence({ mode: value === 'slideshow' ? 'slideshow' : undefined })
               }
-            >
-              <option value="timelapse">Timelapse (one frame per image)</option>
-              <option value="slideshow">Slideshow (hold each image)</option>
-            </select>
+              options={[
+                { value: 'timelapse', label: 'Timelapse', hint: 'one frame per image' },
+                { value: 'slideshow', label: 'Slideshow', hint: 'hold each image' },
+              ]}
+            />
           </Field>
           {(seq.mode ?? 'timelapse') === 'timelapse' ? (
             <Field label="Frames per second">
@@ -839,38 +871,33 @@ export function OptionsDrawer({ job }: { job: Job }) {
             </Check>
           )}
           <Field label="Fit" info={HELP.field.fit}>
-            <select
-              className="field"
-              data-testid="sequence-fit"
+            <Select
+              label="Fit"
+              testId="sequence-fit"
               value={seq.fit ?? 'contain'}
-              onChange={(e) =>
-                setSequence({ fit: e.target.value === 'cover' ? 'cover' : undefined })
-              }
-            >
-              <option value="contain">Fit inside the frame (letterbox)</option>
-              <option value="cover">Fill the frame (crop)</option>
-            </select>
+              onChange={(value) => setSequence({ fit: value === 'cover' ? 'cover' : undefined })}
+              options={[
+                { value: 'contain', label: 'Fit inside the frame', hint: 'letterbox' },
+                { value: 'cover', label: 'Fill the frame', hint: 'crop' },
+              ]}
+            />
           </Field>
           <Field label="Frame size" info={HELP.field.framePreset}>
-            <select
-              className="field"
-              data-testid="frame-preset"
+            <Select
+              label="Frame size"
+              testId="frame-preset"
               value={options.framePreset ?? 'source'}
-              onChange={(e) =>
+              onChange={(value) =>
                 set({
                   framePreset:
-                    e.target.value === 'source'
-                      ? undefined
-                      : (e.target.value as ConvertOptions['framePreset']),
+                    value === 'source' ? undefined : (value as ConvertOptions['framePreset']),
                 })
               }
-            >
-              <option value="source">The first image's size (up to 1920 px)</option>
-              <option value="1080p">1920×1080, landscape</option>
-              <option value="720p">1280×720, landscape</option>
-              <option value="square">1080×1080, square</option>
-              <option value="vertical">1080×1920, vertical</option>
-            </select>
+              options={[
+                { value: 'source', label: "The first image's size", hint: 'up to 1920 px' },
+                ...FRAME_PRESETS,
+              ]}
+            />
           </Field>
           <Field label="Background">
             <span className="flex items-center gap-2">
@@ -892,17 +919,20 @@ export function OptionsDrawer({ job }: { job: Job }) {
         <>
           <GroupLabel info={HELP.group.audioPicture}>Picture</GroupLabel>
           <Field label="Kind" info={HELP.field.pictureKind}>
-            <select
-              className="field"
-              data-testid="audio-image"
+            <Select
+              label="Kind"
+              testId="audio-image"
               value={options.audioImage ?? 'waveform'}
-              onChange={(e) =>
-                set({ audioImage: e.target.value === 'spectrogram' ? 'spectrogram' : undefined })
+              onChange={(value) =>
+                set({ audioImage: value === 'spectrogram' ? 'spectrogram' : undefined })
               }
-            >
-              <option value="waveform">Waveform</option>
-              {target !== 'image/svg+xml' && <option value="spectrogram">Spectrogram</option>}
-            </select>
+              options={[
+                { value: 'waveform', label: 'Waveform', icon: 'waveform' },
+                ...(target !== 'image/svg+xml'
+                  ? [{ value: 'spectrogram', label: 'Spectrogram', swatch: COLOR_MAPS.magma }]
+                  : []),
+              ]}
+            />
           </Field>
           <Field label="Size (px)" info={HELP.field.imageSize}>
             <span className="flex items-center gap-2">
@@ -927,58 +957,57 @@ export function OptionsDrawer({ job }: { job: Job }) {
                 value={options.imageSize?.height ?? 400}
                 onChange={(e) => setImageSize(undefined, numberOrUndefined(e.target.value))}
               />
-              <select
-                className="field w-auto"
-                aria-label="Size preset"
+              <Select
+                label="Size preset"
+                className="w-auto"
                 value=""
-                onChange={(e) => {
-                  const preset = IMAGE_SIZE_PRESETS[Number(e.target.value)];
+                placeholder="Presets"
+                menuWidth={224}
+                onChange={(value) => {
+                  const preset = IMAGE_SIZE_PRESETS[Number(value)];
                   if (preset) setImageSize(preset.width, preset.height);
                 }}
-              >
-                <option value="">Presets</option>
-                {IMAGE_SIZE_PRESETS.map((preset, index) => (
-                  <option key={preset.label} value={index}>
-                    {preset.label} ({preset.width}×{preset.height})
-                  </option>
-                ))}
-              </select>
+                options={IMAGE_SIZE_PRESETS.map((preset, index) => ({
+                  value: String(index),
+                  label: preset.label,
+                  hint: `${preset.width}×${preset.height}`,
+                }))}
+              />
             </span>
           </Field>
           {(options.audioImage ?? 'waveform') === 'waveform' ? (
             <>
               <Field label="Style">
-                <select
-                  className="field"
-                  data-testid="waveform-style"
+                <Select
+                  label="Style"
+                  testId="waveform-style"
                   value={options.waveform?.style ?? 'filled'}
-                  onChange={(e) =>
+                  onChange={(value) =>
                     setWaveform({
-                      style:
-                        e.target.value === 'filled'
-                          ? undefined
-                          : (e.target.value as WaveformOptions['style']),
+                      style: value === 'filled' ? undefined : (value as WaveformOptions['style']),
                     })
                   }
-                >
-                  <option value="filled">Filled</option>
-                  <option value="mirror">Mirrored (symmetric)</option>
-                  <option value="bars">Bars</option>
-                  <option value="line">Outline</option>
-                </select>
+                  options={[
+                    { value: 'filled', label: 'Filled' },
+                    { value: 'mirror', label: 'Mirrored', hint: 'symmetric' },
+                    { value: 'bars', label: 'Bars' },
+                    { value: 'line', label: 'Outline' },
+                  ]}
+                />
               </Field>
               <Field label="Channels" info={HELP.field.channels}>
-                <select
-                  className="field"
-                  data-testid="waveform-channels"
+                <Select
+                  label="Channels"
+                  testId="waveform-channels"
                   value={options.waveform?.channels ?? 'mixed'}
-                  onChange={(e) =>
-                    setWaveform({ channels: e.target.value === 'stacked' ? 'stacked' : undefined })
+                  onChange={(value) =>
+                    setWaveform({ channels: value === 'stacked' ? 'stacked' : undefined })
                   }
-                >
-                  <option value="mixed">One shape for all channels</option>
-                  <option value="stacked">One lane per channel</option>
-                </select>
+                  options={[
+                    { value: 'mixed', label: 'One shape for all channels' },
+                    { value: 'stacked', label: 'One lane per channel' },
+                  ]}
+                />
               </Field>
               <Field label="Colour">
                 <span className="flex items-center gap-2">
@@ -1033,42 +1062,42 @@ export function OptionsDrawer({ job }: { job: Job }) {
           ) : (
             <>
               <Field label="Window" info={HELP.field.window}>
-                <select
-                  className="field"
-                  data-testid="spectrogram-window"
-                  value={options.spectrogram?.window ?? 2048}
-                  onChange={(e) =>
+                <Select
+                  label="Window"
+                  testId="spectrogram-window"
+                  value={String(options.spectrogram?.window ?? 2048)}
+                  onChange={(value) =>
                     setSpectrogram({
                       window:
-                        Number(e.target.value) === 2048
+                        Number(value) === 2048
                           ? undefined
-                          : (Number(e.target.value) as SpectrogramOptions['window']),
+                          : (Number(value) as SpectrogramOptions['window']),
                     })
                   }
-                >
-                  <option value={1024}>1024 samples (sharper in time)</option>
-                  <option value={2048}>2048 samples</option>
-                  <option value={4096}>4096 samples (sharper in pitch)</option>
-                </select>
+                  options={[
+                    { value: '1024', label: '1024 samples', hint: 'sharper in time' },
+                    { value: '2048', label: '2048 samples' },
+                    { value: '4096', label: '4096 samples', hint: 'sharper in pitch' },
+                  ]}
+                />
               </Field>
               <Field label="Colours" info={HELP.field.colorMap}>
-                <select
-                  className="field"
-                  data-testid="spectrogram-colors"
+                <Select
+                  label="Colours"
+                  testId="spectrogram-colors"
                   value={options.spectrogram?.colorMap ?? 'magma'}
-                  onChange={(e) =>
+                  onChange={(value) =>
                     setSpectrogram({
                       colorMap:
-                        e.target.value === 'magma'
-                          ? undefined
-                          : (e.target.value as SpectrogramOptions['colorMap']),
+                        value === 'magma' ? undefined : (value as SpectrogramOptions['colorMap']),
                     })
                   }
-                >
-                  <option value="magma">Magma</option>
-                  <option value="viridis">Viridis</option>
-                  <option value="gray">Greyscale</option>
-                </select>
+                  options={[
+                    { value: 'magma', label: 'Magma', swatch: COLOR_MAPS.magma },
+                    { value: 'viridis', label: 'Viridis', swatch: COLOR_MAPS.viridis },
+                    { value: 'gray', label: 'Greyscale', swatch: COLOR_MAPS.gray },
+                  ]}
+                />
               </Field>
               <Check label="Logarithmic frequency axis" info={HELP.field.logFrequency}>
                 <input
@@ -1125,15 +1154,17 @@ export function OptionsDrawer({ job }: { job: Job }) {
 
       {EFFORT_CAPABLE.has(target) && (
         <Field label="Effort" info={HELP.field.effort}>
-          <select
-            className="field"
+          <Select
+            label="Effort"
+            testId="effort"
             value={options.effort ?? 'balanced'}
-            onChange={(e) => set({ effort: e.target.value as EncodeEffort })}
-          >
-            <option value="fast">Fast (bigger file)</option>
-            <option value="balanced">Balanced</option>
-            <option value="slow">Thorough (smaller file, slower)</option>
-          </select>
+            onChange={(value) => set({ effort: value as EncodeEffort })}
+            options={[
+              { value: 'fast', label: 'Fast', hint: 'bigger file' },
+              { value: 'balanced', label: 'Balanced' },
+              { value: 'slow', label: 'Thorough', hint: 'smaller file, slower' },
+            ]}
+          />
         </Field>
       )}
 
@@ -1160,13 +1191,13 @@ export function OptionsDrawer({ job }: { job: Job }) {
             </label>
             <InfoTip text={HELP.field.resize} />
           </span>
-          <select
+          <Select
             id={idFor('resize')}
-            className="field"
+            label="Resize"
+            testId="resize-mode"
             value={mode}
-            data-testid="resize-mode"
-            onChange={(e) => {
-              const next = e.target.value as ResizeMode;
+            onChange={(value) => {
+              const next = value as ResizeMode;
               if (next === 'none') setResize(undefined);
               else if (next === 'scale') setResize({ scale: 0.5 });
               else
@@ -1175,11 +1206,12 @@ export function OptionsDrawer({ job }: { job: Job }) {
                   maxHeight: isGifFromVideo ? 480 : 1920,
                 });
             }}
-          >
-            <option value="none">Original size</option>
-            <option value="fit">Fit within</option>
-            <option value="scale">Scale by percent</option>
-          </select>
+            options={[
+              { value: 'none', label: 'Original size' },
+              { value: 'fit', label: 'Fit within' },
+              { value: 'scale', label: 'Scale by percent' },
+            ]}
+          />
           {mode === 'fit' && (
             <div className="flex items-center gap-2">
               <input
@@ -1245,7 +1277,7 @@ export function OptionsDrawer({ job }: { job: Job }) {
       )}
 
       {target === 'image/x-icon' && (
-        <fieldset className="flex flex-col gap-1 text-slate-300 sm:col-span-2">
+        <fieldset className="flex flex-col gap-1 text-slate-300">
           <legend className="flex items-center gap-2 text-xs font-medium text-slate-400">
             Icon sizes
             <InfoTip text={HELP.field.icoSizes} />
@@ -1273,22 +1305,6 @@ export function OptionsDrawer({ job }: { job: Job }) {
           </div>
         </fieldset>
       )}
-
-      <PropertiesPanel job={job} />
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-3 sm:col-span-2">
-        <p className="text-xs text-slate-500">Options apply to {labelForMime(target)} output.</p>
-        {jobCount > 1 && (
-          <button
-            type="button"
-            className="btn-outline"
-            onClick={() => applyOptionsToAll(job.id)}
-            data-testid="apply-to-all"
-          >
-            Apply these options to all files
-          </button>
-        )}
-      </div>
     </div>
   );
 }

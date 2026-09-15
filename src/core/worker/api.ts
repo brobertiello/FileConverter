@@ -2,6 +2,7 @@ import type { Capability } from '../capabilities';
 import type { SerializedError } from '../errors';
 import type { Measurements } from '../estimates';
 import type { FileFacts } from '../facts';
+import type { Preview } from '../preview';
 import type {
   ConversionPair,
   ConvertInput,
@@ -37,6 +38,8 @@ export interface ConvertWorkerApi {
   probeCapabilities(): Promise<Capability[]>;
   /** Cheap inspection of a file's contents for the properties panel (headers only). */
   probeFacts(input: ConvertInput): Promise<FileFacts>;
+  /** A small picture of the file (the image, a frame, cover art, a waveform); null when none. */
+  preview(input: ConvertInput, facts: FileFacts | null): Promise<Preview | null>;
   /** Short encode measurements for the capabilities page (synthetic data, no network). */
   benchmark(): Promise<Measurements>;
 }

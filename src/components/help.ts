@@ -10,7 +10,6 @@ export const HELP = {
     'Removes camera details, location, tags and album art from every file you convert, whatever each file’s own switches say. Photos still come out the right way up.',
   properties:
     'Left: what your file contains. Right: what the converted file will contain with the chosen format and switches. Flip a switch to keep or drop an item for this file; the eye shows you the details.',
-  formatsBrief: 'Every format this page reads or writes, and what each can become.',
   formats:
     'Pick a format to see every format it can become here. The coloured dot shows how the conversion is done: copied without re-encoding, by your browser’s own codecs, by a codec built into this page, or by the ffmpeg fallback.',
   measure:
@@ -18,8 +17,11 @@ export const HELP = {
   targetExperimental:
     'This conversion is still being refined. It works end to end, but its options and its output may change.',
   convertAll: 'Converts every file that is ready, several at a time.',
+  memory:
+    'How much memory this tab is using right now, converters included, against what the browser allows it. A conversion that needs more than that fails, so keep an eye on it with large files. Chrome reports this; other browsers do not.',
+  plan: 'How this file will be converted: copied into the new container as it is, re-encoded by your browser’s own codecs, by a codec built into this page, or by the ffmpeg fallback. The limits are checked here first, so a file that cannot be converted says so before you start.',
   combineImages:
-    'Turns the images on the page into one job that becomes a timelapse, a slideshow or an animated GIF. The single images leave the list; add them again to convert them one by one.',
+    'Turns the ticked images into one job that becomes a timelapse, a slideshow or an animated GIF. Tick two or more first. The single images leave the list; add them again to convert them one by one.',
   downloadAll: 'One ZIP with every finished file, built right here in your browser.',
 
   group: {
@@ -96,5 +98,7 @@ export const HELP = {
     icoSizes:
       'The pixel sizes included in the icon. Windows uses 16, 32 and 48; 256 covers high-resolution displays.',
     rasterWidth: 'The width in pixels to draw the SVG at. The height follows the proportions.',
+    fileName:
+      'The name the result is saved under. The extension follows the format you pick. Characters a file system refuses are dropped; empty means the original name.',
   },
 } as const;

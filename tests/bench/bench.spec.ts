@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type * as Mediabunny from 'mediabunny';
+import { choose } from '../e2e/ui';
 
 /**
  * Timing notes for docs/PERFORMANCE.md. A 10-second, 640×360, 30 fps clip (300 frames, a moving
@@ -120,7 +121,7 @@ async function time(
   await page.getByTestId('file-input').setInputFiles(clip);
   const card = page.getByTestId('job-card').nth(index);
   await expect(card).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
-  await card.getByTestId('target-select').selectOption(target);
+  await choose(card.getByTestId('target-select'), target);
   if (configure) {
     await card.getByTestId('options-toggle').click();
     await configure(card);
@@ -171,7 +172,7 @@ test('engine timings on a 10-second 640×360 clip', async ({ page }) => {
   };
 
   const forceH264 = async (card: Locator) => {
-    await card.getByTestId('video-codec').selectOption('avc');
+    await choose(card.getByTestId('video-codec'), 'avc');
   };
 
   // Native path (mediabunny + WebCodecs).

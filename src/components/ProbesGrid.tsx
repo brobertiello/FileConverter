@@ -73,9 +73,9 @@ function Mark({ state }: { state: State }) {
 }
 
 const CHIP: Record<State, string> = {
-  yes: 'border-emerald-400/30 bg-emerald-400/10 text-emerald-100',
-  partial: 'border-amber-400/30 bg-amber-400/10 text-amber-100',
-  no: 'border-slate-800 text-slate-500',
+  yes: 'border-line bg-well text-slate-200 [&>svg]:text-emerald-300',
+  partial: 'border-amber-400/40 bg-well text-amber-100 [&>svg]:text-amber-300',
+  no: 'border-line bg-well text-slate-500 [&>svg]:text-rose-300',
 };
 
 /**
@@ -93,21 +93,21 @@ export function ProbesGrid({
 }) {
   const workerById = new Map((worker ?? []).map((c) => [c.id, c]));
   return (
-    <div className="flex flex-col gap-4" data-testid="probes-grid">
+    <div className="flex flex-col gap-2" data-testid="probes-grid">
       {GROUPS.map((group) => {
         const items = main.filter((c) => group.pick(c.id));
         if (items.length === 0) return null;
         return (
           <div
             key={group.title}
-            className="flex flex-col gap-1.5 sm:grid sm:grid-cols-[8rem_1fr] sm:items-start sm:gap-x-2"
+            className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-x-2"
           >
-            {/* As tall as a pill (22 px), so the label centres on the first row of chips. */}
-            <span className="section-label inline-flex h-[1.375rem] items-center gap-1.5 leading-none">
-              <PropertyGlyph icon={group.icon} className="size-3.5" toned />
+            {/* As tall as a chip, so the label centres on the first row of chips. */}
+            <span className="section-label inline-flex h-[1.375rem] items-center gap-1.5 text-[0.62rem] leading-none">
+              <PropertyGlyph icon={group.icon} className="size-3.5 shrink-0" toned />
               {group.title}
             </span>
-            <div className="flex flex-wrap gap-x-1.5 gap-y-2">
+            <div className="flex flex-wrap gap-1">
               {items.map((c) => {
                 const inWorker = worker ? workerById.get(c.id)?.supported : undefined;
                 const state: State =
@@ -129,13 +129,13 @@ export function ProbesGrid({
                     data-id={c.id}
                     data-state={state}
                     title={tooltip}
-                    className={`pill ${CHIP[state]}`}
+                    className={`pill px-2 text-[0.68rem] ${CHIP[state]}`}
                   >
                     <Mark state={state} />
                     {shortName(c)}
-                    {detail && <span className="text-slate-400">{detail}</span>}
+                    {detail && <span className="font-medium text-slate-500">{detail}</span>}
                     {scope && (
-                      <span className="text-[0.6rem] tracking-wide text-amber-300/80 uppercase">
+                      <span className="text-[0.6rem] font-medium tracking-wide text-amber-300/80 uppercase">
                         {scope}
                       </span>
                     )}
@@ -147,7 +147,7 @@ export function ProbesGrid({
         );
       })}
       <p
-        className="truncate font-mono text-[0.7rem] text-slate-600"
+        className="truncate pt-1 font-mono text-[0.65rem] text-slate-600"
         title={userAgent}
         data-testid="user-agent"
       >

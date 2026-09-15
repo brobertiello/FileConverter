@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type * as Mediabunny from 'mediabunny';
 import type { AudioCodec, OutputFormat } from 'mediabunny';
 import { wavToAiff } from '../../src/handlers/audio/shared/aiff';
+import { choose } from '../e2e/ui';
 
 /**
  * One-second stereo test tones (440 Hz left, 554 Hz right, a click at 0.5 s) muxed by
@@ -127,7 +128,7 @@ async function convertThroughApp(page: Page, source: string, target: string, ind
   await page.getByTestId('file-input').setInputFiles(dir + source);
   const card = page.getByTestId('job-card').nth(index);
   await expect(card).toHaveAttribute('data-status', 'ready');
-  await card.getByTestId('target-select').selectOption(target);
+  await choose(card.getByTestId('target-select'), target);
   await card.getByTestId('convert-button').click();
   await expect(card).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
   const href = (await card.getByTestId('download-link').getAttribute('href')) ?? '';

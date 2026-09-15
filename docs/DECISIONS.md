@@ -523,3 +523,138 @@ click. They used to open on the emulated `mouseenter` a tap sends and then toggl
 off on the click that follows, so on phones they looked broken. The bubble is also clamped to
 the viewport for both alignments; an end-aligned bubble from an anchor in the middle of a phone
 screen used to run off the right edge.
+
+## D53 — The page is a workbench: header, queue, and a panel that is help or inspector
+
+The first design was rebuilt on 2026-09-03 from a Claude Design direction ("Workbench": rail,
+queue, inspector), chosen over three alternatives because it scales from one file to many and
+keeps everything about a file in one place.
+
+- **One header** that never changes shape: the mark, a privacy pill that grows into "Nothing
+  leaves your device" on hover or focus, the experimental switch and a "?" for the help. The
+  batch actions live in the queue's own toolbar, not the header.
+- **The queue is a table.** Each row has a tick, the file, an inline "Becomes" select (a target
+  can change without opening anything), a Result column once anything has run (only at `xl`;
+  below that the row's second line carries the result), a status pill, a download icon and a
+  remove button. Clicking a row selects it; ticking rows scopes "Convert (n)" and "Combine (n)"
+  to them, and with nothing ticked they take every ready or every image file. The header tick
+  takes all or none.
+- **The panel beside the queue is the help or the inspector**, never both. The help has three
+  tabs driven by the routes (`/how-it-works`, `/formats`, `/capabilities`) and opens with the
+  page on the first visit; closing it is remembered (`convert.help-dismissed`), and the "?"
+  reopens the last tab. Selecting a file, or adding the first one, puts the inspector in its
+  place: the file, its target, the options in one column, the properties table, progress, and
+  the result with its download. With files but no selection the panel says so. Empty page,
+  help closed: the queue takes the full width.
+- **Below `lg` (1024 px) the panel becomes two bottom sheets** (`Sheet`, a native `<dialog>`
+  with the same scroll lock as the old modals): the help from the "?", the inspector from a
+  tap on a row. Nothing opens by itself on a phone; a sheet over the list would get in the
+  way. Rows become cards with their own Download button and warnings, and a sticky "Download
+  all" bar appears once two files are done.
+- **Surfaces are flat** (`ground`, `panel`, `well`, `line`, `tint` in `index.css`), no glows:
+  the panels need edges more than the page needs atmosphere. Notices are toasts, bottom right
+  on wide screens and under the header on phones, and stay until dismissed.
+- **The format map** shows the targets the experimental switch would add as dashed, dim chips
+  with a "+n" count, groups the lit targets by engine underneath, and names the target a
+  dropped file would land on. It is built from the planner, as before.
+
+Object URLs for results are reference-counted with a deferred revoke, since the row and the
+inspector show the same blob and React's development double-effect releases and re-acquires
+in one tick.
+
+## D54 — The queue shows the file, names the engine, and checks the limits before converting
+
+Added on 2026-09-03 at Brandon's request: previews, the converter behind each target, warnings
+about limits before a conversion rather than a failure after one, and the browser's memory use.
+
+- **Every file gets a preview** (`src/core/preview.ts`, made in a pool worker right after the
+  probe): the picture itself for images (decoded and shrunk by the browser where it can, by
+  the app's own decoders for HEIC and TIFF up to 30 megapixels), one keyframe near the start
+  for video (a tenth of the way in, at most three seconds, so a fade from black is skipped and
+  only one packet is decoded), the cover art for a song or, without one, a waveform of the
+  whole recording (up to twenty minutes). Previews are WebP blobs no wider than 640 px; rows
+  show them as thumbnails (`Thumb`, with a badge on video and audio), the inspector at panel
+  width (`SourcePreview`), where video and audio also get the browser's own player pointed at
+  the file. SVGs and animated GIFs are shown as themselves. Nothing here is required: a file
+  that cannot be previewed keeps its glyph and still converts.
+- **The "Becomes" options name the engine** ("MP4 · stream copy", "WebP · built-in codec"),
+  with the same dot inside the row's select, and the inspector adds a plan line ("stream copy ·
+  Streams copied into MP4 as they are…"). The engine is not the planner's first candidate but
+  what that candidate comes down to: `src/core/preflight.ts` mirrors the video and audio plans
+  (which containers hold which codecs, which options force a re-encode, which rotations have to
+  be baked) so a "stream copy" that would decline at runtime is called a re-encode up front,
+  and one the browser cannot decode is handed to the fallback, or blocked when there is none.
+- **Limits are checked before converting.** The same module mirrors every gate the handlers
+  enforce (the fallback's 200 MB warning and 500 MB refusal, the 80-megapixel decode limit, the
+  GIF caps, the animation cap, the sequence limit, a missing track, a codec the browser cannot
+  decode) and adds what only the device knows (memory needed to decode a picture against
+  `deviceMemory`, large files on phones). Blocks turn the status pill rose ("Too large", "No
+  audio", "No decoder"), disable Convert for that row and drop it from "Convert all" (the
+  toolbar counts it as "won't run"); warnings keep "Ready" in amber; notes stay in the
+  inspector. A unit test pins the texts to the `LIMITS` constants. Estimates come from the
+  opt-in speed measurement, which now lives in a device store so it survives tab switches.
+- **A memory meter in the header** (`src/core/memory.ts`, `MemoryMeter`): Chromium reports the
+  whole page through `performance.measureUserAgentSpecificMemory` once cross-origin isolated
+  (workers and WebAssembly heaps included; asked for every ten seconds while converting, every
+  thirty idle, because it rides on garbage collection) and the tab's heap through
+  `performance.memory` (every second while converting); the number shown is the larger, the bar
+  is against the heap limit. Browsers that report nothing show nothing rather than a guess. The
+  This device tab shows the same reading under the memory tile.
+
+## D55 — The site's own dropdowns, and a name for the result
+
+Added on 2026-09-03 at Brandon's request: every dropdown is the page's own control rather than the
+browser's, and the file a conversion produces can be named before it is downloaded.
+
+- **One `Select` for every choice** (`src/components/Select.tsx`): a button in the shape of a
+  field that opens a list portalled into the nearest `<dialog>` (or the body) with fixed
+  positioning, the way the "i" tips already work, so neither a row's clipping nor a sheet's top
+  layer can hide it. It follows the select-only combobox pattern: arrows open and move, Home and
+  End jump, letters find (the same letter again cycles), Enter picks, Escape and Tab close and
+  hand focus back to the field; a press, a scroll or a resize elsewhere closes it, as a native
+  menu closes. Options carry what a native `<option>` cannot: a hint after the label ("MP4 ·
+  stream copy"), a colour dot, a swatch, a glyph, a badge ("default", "experimental"), and headed
+  groups. No native `<select>` is left on the site: the two target fields and the 23 option
+  fields in the inspector all use the component.
+- **The target list is organised**: grouped by what the target is (Images, Audio, Video), the
+  source's own kind first, a lone group left unheaded; each option names the engine that would
+  do it in that engine's colour, and the ones only the experimental switch offers are tagged in
+  violet. The row's field shows the label and the dot; the inspector's adds the engine as a
+  hint. Colour elsewhere only where it says something: the codec field's "keep the source codec"
+  in the copy colour against the codecs in the re-encode colour, gradient swatches for the
+  spectrogram colour maps, a "default" tag on bitrates, and hints on frame sizes, orders, fits
+  and windows in place of the old parentheses.
+- **Save as** (`NameField`, `src/core/naming.ts`): a field under the preview in the inspector
+  holds the base name; the extension is not typed, it follows the target, or the result once
+  there is one. Characters no file system accepts, control characters, trailing dots and spaces
+  are dropped, the length is capped at 120, and an empty or unusable name means the source's own
+  (the placeholder). The name is read when the download happens, not when the conversion ran, so
+  renaming a finished file renames its download, and "Download all" zips under the chosen names
+  too. `Job.outputName` holds it; `savedName(job)` is the one place a result's name is made.
+- **Tests drive the dropdowns through `choose()` and `optionText()`** in `tests/e2e/ui.ts`: the
+  field reports its value in `data-value`, its list is `<testId>-menu`, its rows are
+  `[role="option"][data-value]`. Playwright's `selectOption` no longer applies anywhere.
+
+## D56 — Tabs in the "Becomes" list, Combine for ticked rows only, the switch in the footer
+
+Added on 2026-09-03 at Brandon's request, on top of D55.
+
+- **The target list is tabs, not stacked sections.** One tab per kind (Video, Images, Audio),
+  the upload's own kind first and open; left and right arrows move between tabs, letters and
+  up and down stay within one. This is `Select`'s `layout="tabs"`; the option fields keep the
+  plain list. The tests reach a target on another tab through `choose()`, which reads each
+  tab's `data-values`.
+- **Locked tabs say what the switch would add.** With the experimental switch off, a kind that
+  only experimental conversions reach (a song's pictures: waveform and spectrogram) keeps its
+  tab, dimmed and marked with the flask; opening it shows those targets disabled with the
+  experimental tag and a line saying what unlocks them. `useTargetGroups` finds them the way
+  the format map does (`validTargets` with the switch forced on, minus what is offered), so the
+  two cannot disagree. A kind with ordinary and experimental targets both is not locked; only
+  its experimental options are disabled.
+- **Combine acts on ticked rows only.** It used to fold every image on the page when nothing
+  was ticked; now nothing ticked means nothing to combine, and the button is disabled with its
+  tooltip saying to tick two or more. The help text says the same.
+- **The experimental switch moved from the header to the footer**, next to the licence, where
+  it reads as a setting rather than a mode; the header keeps the mark, the privacy pill, the
+  memory meter and the help. The switch keeps its test id, and the locked tabs' note points to
+  the bottom of the page.

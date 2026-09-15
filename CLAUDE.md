@@ -13,6 +13,8 @@ development plan, architecture notes, decision log, and deployment guide.
 - `npm run test:e2e` — Playwright against the production build (`npx playwright install chromium` once).
   Run it for any change to handlers, the pipeline, or the UI; it is the only place codecs really execute.
 - `npm run fixtures` — regenerates `fixtures/**` and `public/icons/*` through a real browser; commit the outputs
+- `npm run samples` — regenerates `samples/**`, the hand-testing pack (synthetic photos, music and clips,
+  plus edge cases that should warn or refuse); `samples/README.md` says what each file is for
 - `npm run bench` — engine timings on a synthetic 10 s clip for `docs/PERFORMANCE.md`; not part of CI
 - `docker compose up --build` — production-like container on http://localhost:3000 with the real nginx headers
 
@@ -63,11 +65,29 @@ development plan, architecture notes, decision log, and deployment guide.
   `experimental` are offered only while `settings.experimental` is on (planner `isOffered`);
   `accepts: 'sequence'` handlers see only sequence jobs (`job.parts`); `job.attachment` carries a
   companion picture. Ideas not built yet live in `docs/ROADMAP.md`.
-- One page: How-it-works and Capabilities are route-driven `<dialog>` modals (`src/components/Modal.tsx`,
-  opened from the hero links; `/how-it-works` and `/capabilities` deep-link and closing goes to `/`).
-- The Capabilities modal reads the device (`src/core/device.ts`), explains it (`src/core/estimates.ts`,
+- One page, laid out as a workbench (D53): a fixed header (`src/components/Header.tsx`), the queue
+  (`src/pages/ConvertPage.tsx` → `JobRow`) and a side panel that is either the help
+  (`HelpPanel`: How it works, Formats, This device, driven by the routes `/how-it-works`,
+  `/formats`, `/capabilities`) or the `Inspector` for the selected row (`selectedId` in the store;
+  options, properties, result). Below `lg` both open as bottom sheets (`Sheet.tsx`, a native
+  `<dialog>`). Ticked rows (`checkedIds`) scope Convert and Combine.
+- Every dropdown is `Select` (`src/components/Select.tsx`); never render a native `<select>`. The
+  target lists come from `useTargetGroups` (`TargetOptions.tsx`) as tabs by kind, the upload's
+  own kind first, with locked tabs for what only the experimental switch (in the footer) offers;
+  Combine acts on ticked rows only. A result's file name is
+  `savedName(job)` (`src/core/naming.ts`, from `Job.outputName`); nothing else builds names. In
+  e2e tests drive dropdowns with `choose()` and `optionText()` from `tests/e2e/ui.ts` and assert
+  on the field's `data-value`; `selectOption` does not apply.
+- The This device tab reads the device (`src/core/device.ts`), explains it (`src/core/estimates.ts`,
   pure and unit-tested; its numbers must mirror the pool size, thread cap and memory gates) and
-  measures encoders on demand (`src/core/bench.ts` in a pool worker).
+  measures encoders on demand (`src/core/bench.ts` in a pool worker). The measurement, the device
+  stats and the memory readings (`src/core/memory.ts`) live in `src/store/device.ts`.
+- After the probe, the same worker makes a preview (`src/core/preview.ts`: image, keyframe, cover
+  art or waveform) shown by `Thumb` and `SourcePreview`. `src/core/preflight.ts` (pure, unit-tested)
+  says which engine a pair really comes down to and lists every limit before converting; it must
+  mirror the handlers' gates (`LIMITS`), the video/audio plans' copy rules and mediabunny's
+  container tables. `src/core/assess.ts` gathers its inputs from a job; blocked jobs stay `ready`
+  but are kept out of Convert.
 - Offline lives in `src/sw/`: `strategy.ts` (pure, unit-tested) → `service.worker.ts` (built to
   `dist/sw.js` by the plugin in `vite.config.ts`) → `register.ts` (production only). Playwright
   blocks service workers globally; only `tests/e2e/pwa.spec.ts` opts in.

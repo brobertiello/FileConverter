@@ -25,35 +25,32 @@ const TOGGLE_TEST_IDS: Record<ToggleKey, string> = {
   keepArtwork: 'keep-artwork',
 };
 
-const BEFORE: Record<Presence, { text: string; className: string; glyph: string }> = {
-  present: { text: 'Present', className: 'text-sky-200', glyph: 'text-sky-300' },
-  absent: { text: 'None', className: 'text-slate-500', glyph: 'text-slate-700' },
+const BEFORE: Record<Presence, { text: string; className: string }> = {
+  present: { text: 'Present', className: 'text-slate-100' },
+  absent: { text: 'None', className: 'text-slate-500' },
+  unknown: { text: 'Unknown', className: 'text-slate-500' },
+};
+
+/* The glyph on each row takes the colour of the outcome: green stays, rose goes, amber changes. */
+const AFTER: Record<AfterState, { text: string; className: string; glyph: string }> = {
+  kept: { text: 'Kept', className: 'text-emerald-300', glyph: 'text-emerald-300' },
+  changed: { text: 'Changed', className: 'text-amber-300', glyph: 'text-amber-300' },
+  removed: { text: 'Removed', className: 'text-rose-300', glyph: 'text-rose-300/80' },
+  absent: { text: 'None', className: 'text-slate-500', glyph: 'text-slate-600' },
   unknown: { text: 'Unknown', className: 'text-slate-500', glyph: 'text-slate-600' },
 };
 
-const AFTER: Record<AfterState, { text: string; className: string; glyph: string }> = {
-  kept: { text: 'Kept', className: 'text-emerald-200', glyph: 'text-emerald-300' },
-  changed: { text: 'Changed', className: 'text-amber-200', glyph: 'text-amber-300' },
-  removed: { text: 'Removed', className: 'text-rose-200', glyph: 'text-rose-300/70' },
-  absent: { text: 'None', className: 'text-slate-500', glyph: 'text-slate-700' },
-  unknown: { text: 'Unknown', className: 'text-slate-500', glyph: 'text-slate-600' },
-};
+const GRID = 'grid-cols-[minmax(0,1.3fr)_3.75rem_5.25rem_2.25rem]';
 
 function Cell({ row, side }: { row: PropertyRow; side: 'before' | 'after' }) {
   const style = side === 'before' ? BEFORE[row.before.state] : AFTER[row.after.state];
   const detail = side === 'before' ? row.before.detail : row.after.detail;
   return (
-    <div className="flex min-w-0 items-start gap-2">
-      <PropertyGlyph
-        icon={row.icon}
-        className={`mt-0.5 size-4 shrink-0 transition-colors duration-300 ${style.glyph}`}
-      />
-      <div className="min-w-0">
-        <p className={`text-xs font-medium transition-colors duration-300 ${style.className}`}>
-          {style.text}
-        </p>
-        {detail && <p className="text-xs leading-snug text-slate-500">{detail}</p>}
-      </div>
+    <div className="min-w-0">
+      <p className={`font-semibold transition-colors duration-300 ${style.className}`}>
+        {style.text}
+      </p>
+      {detail && <p className="text-[11px] leading-snug text-slate-500">{detail}</p>}
     </div>
   );
 }
@@ -91,17 +88,17 @@ export function PropertiesPanel({ job }: { job: Job }) {
   };
 
   return (
-    <div className="sm:col-span-2" data-testid="properties-panel">
+    <div className="flex flex-col gap-2" data-testid="properties-panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="section-label">Properties and metadata</p>
-        <span className="flex items-center gap-2 text-xs text-slate-500">
+        <span className="flex items-center gap-1.5 text-[11px] text-slate-500">
           {labelForMime(input)} → {labelForMime(target)}
           <InfoTip text={HELP.properties} label="How to read this table" testId="info-properties" />
         </span>
       </div>
 
       {job.facts === null && (
-        <p className="mt-2 text-xs text-slate-500" data-testid="properties-probing">
+        <p className="text-xs text-slate-500" data-testid="properties-probing" aria-busy="true">
           Inspecting the file…
         </p>
       )}
@@ -111,33 +108,43 @@ export function PropertiesPanel({ job }: { job: Job }) {
           initial={{ opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className="mt-2 overflow-hidden rounded-lg border border-slate-800/80"
+          className="overflow-hidden rounded-[10px] border border-line text-xs"
         >
-          <div className="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_3rem] gap-x-3 bg-slate-900/60 px-3 py-1.5 text-[0.65rem] font-semibold tracking-[0.12em] text-slate-500 uppercase sm:grid">
+          <div
+            className={`grid gap-x-2 bg-well px-3 py-1.5 text-[0.62rem] font-semibold tracking-[0.1em] text-slate-500 uppercase ${GRID}`}
+            aria-hidden="true"
+          >
             <span>Property</span>
-            <span>In your file</span>
-            <span>In the result</span>
+            <span>In file</span>
+            <span>In result</span>
             <span>Keep</span>
           </div>
-          <ul>
+          <ul className="rows">
             {rows.map((row) => {
               const toggle = row.toggle;
+              const showing = open.has(row.id);
               return (
                 <li
                   key={row.id}
                   data-testid={`prop-${row.id}`}
                   data-before={row.before.state}
                   data-after={row.after.state}
-                  className="grid grid-cols-[minmax(0,1fr)_3rem] gap-x-3 gap-y-1.5 border-t border-slate-800/80 px-3 py-2.5 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_3rem] sm:items-start"
+                  className={`grid items-start gap-x-2 gap-y-1 px-3 py-2 ${GRID}`}
                 >
-                  <p className="flex items-center gap-1.5 text-sm text-slate-200 sm:col-start-1 sm:row-start-1 sm:pt-0.5">
-                    <span>{row.label}</span>
+                  <p className="flex min-w-0 items-start gap-1.5 text-slate-200">
+                    <PropertyGlyph
+                      icon={row.icon}
+                      className={`mt-px size-3.5 shrink-0 transition-colors duration-300 ${AFTER[row.after.state].glyph}`}
+                    />
+                    <span className="min-w-0 leading-snug [overflow-wrap:anywhere]">
+                      {row.label}
+                    </span>
                     {row.details && (
                       <button
                         type="button"
-                        className={`btn-icon size-6 ${open.has(row.id) ? 'bg-slate-800 text-sky-300' : ''}`}
-                        aria-label={`${open.has(row.id) ? 'Hide' : 'Show'} ${row.label.toLowerCase()} details`}
-                        aria-expanded={open.has(row.id)}
+                        className={`btn-icon size-5 shrink-0 ${showing ? 'bg-slate-800 text-sky-300' : ''}`}
+                        aria-label={`${showing ? 'Hide' : 'Show'} ${row.label.toLowerCase()} details`}
+                        aria-expanded={showing}
                         data-testid={`details-${row.id}`}
                         onClick={() =>
                           setOpen((current) => {
@@ -148,11 +155,13 @@ export function PropertiesPanel({ job }: { job: Job }) {
                           })
                         }
                       >
-                        <PropertyGlyph icon="eye" className="size-3.5" />
+                        <PropertyGlyph icon="eye" className="size-3" />
                       </button>
                     )}
                   </p>
-                  <div className="row-span-3 flex items-start justify-end sm:col-start-4 sm:row-span-1 sm:row-start-1 sm:justify-start">
+                  <Cell row={row} side="before" />
+                  <Cell row={row} side="after" />
+                  <div className="flex justify-end">
                     {toggle && (
                       <input
                         type="checkbox"
@@ -167,18 +176,6 @@ export function PropertiesPanel({ job }: { job: Job }) {
                       />
                     )}
                   </div>
-                  <div className="col-start-1 flex items-center gap-2 sm:col-start-2 sm:row-start-1 sm:items-start">
-                    <span className="w-14 shrink-0 text-[0.65rem] tracking-wide text-slate-600 uppercase sm:hidden">
-                      Before
-                    </span>
-                    <Cell row={row} side="before" />
-                  </div>
-                  <div className="col-start-1 flex items-center gap-2 sm:col-start-3 sm:row-start-1 sm:items-start">
-                    <span className="w-14 shrink-0 text-[0.65rem] tracking-wide text-slate-600 uppercase sm:hidden">
-                      After
-                    </span>
-                    <Cell row={row} side="after" />
-                  </div>
                   <AnimatePresence initial={false}>
                     {toggle?.disabled && toggle.reason && (
                       <motion.p
@@ -187,28 +184,28 @@ export function PropertiesPanel({ job }: { job: Job }) {
                         animate={{ opacity: 1, height: 'auto' }}
                         exit={{ opacity: 0, height: 0 }}
                         transition={{ duration: 0.18 }}
-                        className="col-span-2 overflow-hidden text-xs text-slate-600 sm:col-span-4 sm:row-start-2"
+                        className="col-span-4 overflow-hidden text-[11px] text-slate-500"
                       >
                         {toggle.reason}
                       </motion.p>
                     )}
                   </AnimatePresence>
                   <AnimatePresence initial={false}>
-                    {row.details && open.has(row.id) && (
+                    {row.details && showing && (
                       <motion.div
                         key="details"
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
                         transition={{ duration: 0.22, ease: 'easeOut' }}
-                        className="col-span-2 overflow-hidden sm:col-span-4"
+                        className="col-span-4 overflow-hidden"
                       >
                         <div
-                          className="mt-1 rounded-md bg-slate-900/70 p-2.5"
+                          className="mt-1 rounded-md bg-well p-2.5"
                           data-testid={`details-panel-${row.id}`}
                         >
                           {row.details.kind === 'list' ? (
-                            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+                            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
                               {row.details.items.map((item) => (
                                 <div key={item.label} className="contents">
                                   <dt className="text-slate-500">{item.label}</dt>
@@ -221,9 +218,9 @@ export function PropertiesPanel({ job }: { job: Job }) {
                               <img
                                 src={row.details.dataUrl}
                                 alt="Album art"
-                                className="size-24 rounded-md bg-slate-800 object-cover"
+                                className="size-20 rounded-md bg-slate-800 object-cover"
                               />
-                              <figcaption className="text-xs text-slate-500">
+                              <figcaption className="text-slate-500">
                                 {row.details.caption}
                               </figcaption>
                             </figure>
@@ -240,8 +237,8 @@ export function PropertiesPanel({ job }: { job: Job }) {
       )}
 
       {job.facts !== null && rows.length === 0 && (
-        <p className="mt-2 text-xs text-slate-500">
-          Nothing to decide for this pair; the result card lists anything that was changed.
+        <p className="text-xs text-slate-500">
+          Nothing to decide for this pair; the result lists anything that was changed.
         </p>
       )}
     </div>

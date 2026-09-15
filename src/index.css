@@ -3,11 +3,22 @@
 /*
   Fonts are intentionally system-only. COEP `require-corp` blocks third-party font CDNs, so any
   web font would have to be self-hosted under public/ (handoff §7); the system stack is fine.
+
+  Surfaces (D53): the page ground, the panels that sit on it (header, side panel, rows), the
+  wells inside a panel (fields, thumbnails), the one line colour between them, and a sky tint
+  for the selected or active thing.
 */
 @theme {
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --color-ground: #0b0f17;
+  --color-panel: #111827;
+  --color-well: #0b1220;
+  --color-line: #1f2937;
+  --color-tint: #0c1a2a;
+  --color-warnbg: #221a05;
+  --color-badbg: #2a0b12;
 }
 
 html {
@@ -22,12 +33,7 @@ html {
 }
 
 body {
-  @apply min-h-screen font-sans text-slate-100 antialiased;
-  background-color: #020617;
-  background-image:
-    radial-gradient(900px 420px at 50% -120px, rgba(56, 189, 248, 0.14), transparent 65%),
-    radial-gradient(700px 360px at 100% 0%, rgba(99, 102, 241, 0.08), transparent 60%);
-  background-repeat: no-repeat;
+  @apply bg-ground font-sans text-slate-200 antialiased;
 }
 
 ::selection {
@@ -36,7 +42,7 @@ body {
 
 /* Tailwind v4: a custom utility so the button variants below can `@apply btn`. */
 @utility btn {
-  @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition select-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40;
+  @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition select-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-ground focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40;
 }
 
 @layer components {
@@ -47,19 +53,71 @@ body {
     @apply btn text-slate-300 hover:bg-slate-800/80 hover:text-white;
   }
   .btn-outline {
-    @apply btn border border-slate-700 text-slate-200 hover:border-slate-500 hover:bg-slate-800/60;
+    @apply btn border border-line text-slate-200 hover:border-slate-500 hover:bg-slate-800/60;
   }
   .btn-icon {
     @apply btn size-8 rounded-full p-0 text-slate-400 hover:bg-slate-800 hover:text-white;
   }
+  .btn-danger {
+    @apply btn bg-rose-500 font-semibold text-white hover:bg-rose-400;
+  }
 
   .field {
-    @apply w-full rounded-lg border border-slate-700/80 bg-slate-950/80 px-2.5 py-1.5 text-sm text-slate-100 transition placeholder:text-slate-600 hover:border-slate-600 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50;
+    @apply w-full rounded-lg border border-line bg-well px-2.5 py-1.5 text-sm text-slate-100 transition placeholder:text-slate-600 hover:border-slate-600 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/40 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50;
   }
   select.field {
     @apply cursor-pointer appearance-none bg-no-repeat pr-8;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
     background-position: right 0.5rem center;
+  }
+  /*
+    The site's own dropdown (`Select`): the field is a button in the shape of an input; the list
+    is portalled and fixed-positioned, in the popover's colours.
+  */
+  .select-trigger {
+    @apply flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line bg-well px-2.5 py-1.5 text-left text-sm text-slate-100 transition hover:border-slate-600 focus-visible:border-sky-400 focus-visible:ring-2 focus-visible:ring-sky-400/40 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:border-sky-400;
+  }
+  .select-trigger-sm {
+    @apply gap-1.5 px-2 text-xs;
+  }
+  .select-menu {
+    @apply flex flex-col rounded-lg border border-slate-700 bg-slate-900 p-1 text-sm text-slate-200 shadow-xl shadow-black/50;
+  }
+  .select-list {
+    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none;
+  }
+  .select-tabs {
+    @apply mb-1 flex shrink-0 gap-0.5 border-b border-slate-800 px-0.5 pb-1;
+  }
+  .select-tab {
+    @apply inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold whitespace-nowrap text-slate-400 transition hover:text-white;
+  }
+  .select-tab.is-active {
+    @apply bg-slate-800 text-white;
+  }
+  .select-tab.is-locked {
+    @apply text-slate-500;
+  }
+  .select-note {
+    @apply mt-1 flex shrink-0 items-start gap-1.5 border-t border-slate-800 px-2 pt-2 pb-1 text-[11px] leading-snug text-slate-400;
+  }
+  .select-group {
+    @apply flex items-center gap-1.5 px-2 pt-2 pb-1 text-[0.65rem] font-bold tracking-[0.12em] text-slate-500 uppercase;
+  }
+  .select-option {
+    @apply flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-slate-200 select-none;
+  }
+  .select-option.is-active {
+    @apply bg-slate-800 text-white;
+  }
+  .select-option.is-selected {
+    @apply font-semibold text-sky-100;
+  }
+  .select-option.is-disabled {
+    @apply cursor-not-allowed opacity-40;
+  }
+  .select-badge {
+    @apply shrink-0 rounded-full border px-1.5 py-px text-[0.6rem] font-semibold tracking-wide uppercase;
   }
   input[type='range'].field {
     @apply h-2 cursor-pointer border-0 bg-slate-800 p-0 accent-sky-400;
@@ -70,46 +128,40 @@ body {
 
   /* A checkbox drawn as a switch; stays a real checkbox for forms, tests and screen readers. */
   .switch {
-    @apply relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full border border-slate-700 bg-slate-800 transition checked:border-sky-400 checked:bg-sky-400 focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 focus-visible:outline-none;
+    @apply relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full border border-line bg-well transition checked:border-sky-400 checked:bg-sky-400 focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-ground focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40;
   }
   .switch::before {
     content: '';
-    @apply absolute top-0.5 left-0.5 size-3.5 rounded-full bg-slate-300 transition-transform;
+    @apply absolute top-0.5 left-0.5 size-3.5 rounded-full bg-slate-500 transition-transform;
   }
   .switch:checked::before {
     @apply translate-x-4 bg-slate-950;
   }
 
   .checkbox {
-    @apply size-4 shrink-0 cursor-pointer rounded border-slate-600 bg-slate-950 accent-sky-400;
+    @apply size-4 shrink-0 cursor-pointer rounded border-slate-600 bg-well accent-sky-400;
   }
 
   .card {
-    @apply rounded-2xl border border-slate-800/80 bg-slate-900/60 shadow-[0_1px_0_0_rgba(255,255,255,0.03)_inset];
-  }
-
-  /* One opaque surface for a modal and anything that must match it (the sticky tab strip). */
-  .modal-surface {
-    background-color: #0b1120;
+    @apply rounded-xl border border-line bg-panel;
   }
 
   .pill {
-    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap;
-  }
-
-  .nav-link {
-    @apply rounded-full px-3 py-1.5 text-sm font-medium whitespace-nowrap text-slate-400 transition hover:text-white focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:outline-none;
-  }
-  .nav-link-active {
-    @apply bg-slate-800 text-white;
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[0.7rem] font-semibold whitespace-nowrap;
   }
 
   .skip-link {
     @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-sky-400 focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-950;
   }
 
+  /* The small uppercase heading over a group of things. */
   .section-label {
-    @apply text-[0.7rem] font-semibold tracking-[0.12em] text-slate-500 uppercase;
+    @apply text-[0.7rem] font-bold tracking-[0.12em] text-slate-500 uppercase;
+  }
+
+  /* A row of the properties table or a device reading: a rule between, none around. */
+  .rows > * + * {
+    @apply border-t border-line;
   }
 
   .prose-block a {
@@ -117,6 +169,23 @@ body {
   }
   .prose-block code {
     @apply rounded bg-slate-800 px-1 py-0.5 font-mono text-[0.85em] text-slate-200;
+  }
+
+  /*
+    The privacy pill in the header: a shield that grows into "Nothing leaves your device" on
+    hover or keyboard focus. The text is always in the tree; only its width is clipped.
+  */
+  .privacy-pill {
+    @apply inline-flex h-7 items-center overflow-hidden rounded-full bg-emerald-950 px-[0.4rem] text-xs font-semibold whitespace-nowrap text-emerald-300 outline-none transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:ring-2 focus-visible:ring-emerald-300;
+    /* Collapsed: the padding and the shield, nothing of the text. */
+    max-width: calc(0.8rem + 0.875rem);
+  }
+  .privacy-pill > span {
+    @apply pr-1 pl-2;
+  }
+  .privacy-pill:hover,
+  .privacy-pill:focus-visible {
+    max-width: 16rem;
   }
 }
 
@@ -140,8 +209,11 @@ body {
   }
 }
 
-/* Modals: a native <dialog> styled as a centred panel with a blurred backdrop. */
-dialog.modal {
+/*
+  Bottom sheets (phones and tablets): a native <dialog> in the top layer, pinned to the bottom
+  edge, with the page behind it locked. The dialog never scrolls; only the sheet body does.
+*/
+dialog.sheet {
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -156,30 +228,29 @@ dialog.modal {
   background: transparent;
   color: inherit;
   display: none;
-  place-items: center;
-  /* The dialog itself never scrolls (the UA default is auto); only the panel body does. */
+  align-items: flex-end;
+  justify-content: center;
   overflow: hidden;
   overscroll-behavior: contain;
 }
 
-dialog.modal .modal-body {
+dialog.sheet[open] {
+  display: flex;
+}
+
+dialog.sheet::backdrop {
+  background: rgba(2, 6, 23, 0.6);
+  backdrop-filter: blur(3px);
+}
+
+dialog.sheet .sheet-body {
   overscroll-behavior: contain;
 }
 
-dialog.modal[open] {
-  display: grid;
-}
-
-dialog.modal::backdrop {
-  background: rgba(2, 6, 23, 0.72);
-  backdrop-filter: blur(4px);
-}
-
-/* Fade and a short slide only: scaling a tall panel reads as it growing to size at the end. */
-@keyframes modal-in {
+@keyframes sheet-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(24px);
   }
   to {
     opacity: 1;
@@ -187,12 +258,12 @@ dialog.modal::backdrop {
   }
 }
 
-dialog.modal[open] .modal-panel {
-  animation: modal-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+dialog.sheet[open] .sheet-panel {
+  animation: sheet-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  dialog.modal[open] .modal-panel {
+  dialog.sheet[open] .sheet-panel {
     animation: none;
   }
 }

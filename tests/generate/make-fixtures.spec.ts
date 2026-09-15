@@ -10,6 +10,7 @@ import { injectPngMetadata } from '../../src/handlers/image/shared/metadata/png'
 import { injectWebpMetadata } from '../../src/handlers/image/shared/metadata/webp';
 import { buildDisplayP3Profile } from '../support/icc';
 import { buildCameraExif } from '../support/tiff-builder';
+import { choose } from '../e2e/ui';
 
 /**
  * The test pattern is 64×48: red top-left, green top-right, blue bottom-left, and a
@@ -150,7 +151,7 @@ test('generate an AVIF through the app itself', async ({ page }) => {
   await page.getByTestId('file-input').setInputFiles(dir + 'pattern.png');
   const card = page.getByTestId('job-card');
   await expect(card).toHaveAttribute('data-status', 'ready');
-  await page.getByTestId('target-select').selectOption('image/avif');
+  await choose(page.getByTestId('target-select'), 'image/avif');
   await page.getByTestId('convert-button').click();
   await expect(card).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
   const href = (await page.getByTestId('download-link').getAttribute('href')) ?? '';

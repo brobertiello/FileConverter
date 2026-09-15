@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
+import { choose } from '../e2e/ui';
 
 const dir = fileURLToPath(new URL('../../fixtures/video/', import.meta.url));
 
@@ -15,7 +16,7 @@ test('generate the legacy AVI fixture through the app (ffmpeg.wasm)', async ({ p
   await page.getByTestId('file-input').setInputFiles(dir + 'clip-vp9.webm');
   const card = page.getByTestId('job-card').first();
   await expect(card).toHaveAttribute('data-status', 'ready');
-  await card.getByTestId('target-select').selectOption('video/x-msvideo');
+  await choose(card.getByTestId('target-select'), 'video/x-msvideo');
   await card.getByTestId('convert-button').click();
   await expect(card).toHaveAttribute('data-status', 'done', { timeout: 240_000 });
   expect(await card.getAttribute('data-handler')).toBe('ffmpeg-wasm');

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { choose, inspect } from './ui';
 
 const fixture = (relative: string) =>
   fileURLToPath(new URL(`../../fixtures/${relative}`, import.meta.url));
@@ -11,8 +12,9 @@ async function convertPng(page: Page): Promise<void> {
   await page.getByTestId('file-input').setInputFiles(fixture('images/mislabeled-png.jpg'));
   const card = page.getByTestId('job-card').last();
   await expect(card).toHaveAttribute('data-status', 'ready');
-  await card.getByTestId('target-select').selectOption('image/jpeg');
-  await card.getByTestId('convert-button').click();
+  await choose(card.getByTestId('target-select'), 'image/jpeg');
+  const inspector = await inspect(page, card);
+  await inspector.getByTestId('convert-button').click();
   await expect(card).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
 }
 

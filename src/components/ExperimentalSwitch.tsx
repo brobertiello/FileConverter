@@ -32,8 +32,7 @@ export function ExperimentalSwitch({
       />
       <span className="inline-flex items-center gap-1 sm:gap-1.5">
         <PropertyGlyph icon="flask" className="size-3.5" toned />
-        <span className={hideLabel ? 'sr-only' : 'hidden sm:inline'}>Experimental</span>
-        {!hideLabel && <span className="sr-only sm:hidden">Experimental conversions</span>}
+        <span className={hideLabel ? 'sr-only' : ''}>Experimental</span>
       </span>
       <InfoTip
         text={HELP.experimental}

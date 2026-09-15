@@ -16,7 +16,15 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
-/** Below Tailwind's `sm` breakpoint: a phone, where wide inline sections become modals. */
+/** Below Tailwind's `sm` breakpoint: a phone, where rows become cards and copy says "tap". */
 export function useIsPhone(): boolean {
   return useMediaQuery('(max-width: 639px)');
+}
+
+/**
+ * From Tailwind's `lg` breakpoint up: room for the side panel next to the queue. Below it the
+ * inspector and the help open as bottom sheets instead.
+ */
+export function useIsWide(): boolean {
+  return useMediaQuery('(min-width: 1024px)');
 }

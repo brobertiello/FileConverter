@@ -64,6 +64,11 @@ const api: ConvertWorkerApi = {
     return probeFacts(input);
   },
 
+  async preview(input, facts) {
+    const { makePreview } = await import('../preview');
+    return makePreview(input, facts);
+  },
+
   async benchmark() {
     const { runBenchmark } = await import('../bench');
     return runBenchmark();

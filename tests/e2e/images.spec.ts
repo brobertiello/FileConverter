@@ -6,6 +6,7 @@ import { exifHasGps, parseExif, TAG } from '../../src/handlers/image/shared/meta
 import { extractJpegMetadata } from '../../src/handlers/image/shared/metadata/jpeg';
 import { extractPngMetadata } from '../../src/handlers/image/shared/metadata/png';
 import { buildDisplayP3Profile } from '../support/icc';
+import { choose, inspect, optionText, row } from './ui';
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../../fixtures/images/${name}`, import.meta.url));
@@ -21,23 +22,21 @@ interface Converted {
   ) => Promise<{ width: number; height: number; pixels: number[][] }>;
 }
 
-/** Uploads one fixture, applies options, converts, and returns the result bytes plus UI facts. */
+/** Uploads one fixture, applies options in the inspector, converts, and returns the result. */
 async function convert(
   page: Page,
   name: string,
   target: string,
-  configure?: (card: Locator) => Promise<void>,
+  configure?: (inspector: Locator) => Promise<void>,
   index = 0
 ): Promise<Converted> {
   await page.getByTestId('file-input').setInputFiles(fixture(name));
-  const card = page.getByTestId('job-card').nth(index);
+  const card = row(page, index);
   await expect(card).toHaveAttribute('data-status', 'ready');
-  await card.getByTestId('target-select').selectOption(target);
-  if (configure) {
-    await card.getByTestId('options-toggle').click();
-    await configure(card);
-  }
-  await card.getByTestId('convert-button').click();
+  await choose(card.getByTestId('target-select'), target);
+  const inspector = await inspect(page, card);
+  if (configure) await configure(inspector);
+  await inspector.getByTestId('convert-button').click();
   await expect(card).toHaveAttribute('data-status', 'done', { timeout: 90_000 });
   const href = (await card.getByTestId('download-link').getAttribute('href')) ?? '';
   expect(href).toMatch(/^blob:/);
@@ -48,7 +47,7 @@ async function convert(
     for (const b of bytes) s += String.fromCharCode(b);
     return { b64: btoa(s), type: blob.type };
   }, href);
-  const warnings = await card.getByTestId('result-warning').allTextContents();
+  const warnings = await inspector.getByTestId('result-warning').allTextContents();
   const dimensions = (await card.getByTestId('result-dimensions').count())
     ? ((await card.getByTestId('result-dimensions').textContent())?.replace(/[^0-9×]/g, '') ?? null)
     : null;
@@ -82,6 +81,26 @@ const near = (pixel: number[], expected: number[], tolerance = 12) =>
 
 const magic = (bytes: Uint8Array, offset: number, text: string) =>
   String.fromCharCode(...bytes.subarray(offset, offset + text.length)) === text;
+
+/** A PNG that claims to be `width`×`height` without carrying the pixels: enough for the checks. */
+function pngClaiming(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length, 0);
+    return Buffer.concat([length, Buffer.from(type, 'latin1'), data, Buffer.alloc(4)]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // RGBA
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', Buffer.from([0x78, 0x9c, 0x03, 0x00])),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -117,8 +136,8 @@ test.describe('image conversions', () => {
       page,
       'portrait-orientation6-p3-gps.jpg',
       'image/png',
-      async (card) => {
-        await card.getByTestId('keep-metadata').check();
+      async (inspector) => {
+        await inspector.getByTestId('keep-metadata').check();
       }
     );
     expect(out.dimensions).toBe('48×64');
@@ -155,9 +174,9 @@ test.describe('image conversions', () => {
       page,
       'portrait-orientation6-p3-gps.jpg',
       'image/jpeg',
-      async (card) => {
-        await card.getByTestId('keep-metadata').check();
-        await card.getByTestId('keep-gps').check();
+      async (inspector) => {
+        await inspector.getByTestId('keep-metadata').check();
+        await inspector.getByTestId('keep-gps').check();
       }
     );
     const exif = parseExif(extractJpegMetadata(out.bytes).exif!)!;
@@ -166,9 +185,9 @@ test.describe('image conversions', () => {
   });
 
   test('the privacy switch overrides a per-file "keep metadata" choice', async ({ page }) => {
-    const out = await convert(page, 'pattern-p3-exif.png', 'image/webp', async (card) => {
+    const out = await convert(page, 'pattern-p3-exif.png', 'image/webp', async (inspector) => {
       await page.getByTestId('privacy-switch').check();
-      await expect(card.getByTestId('keep-metadata')).toBeDisabled();
+      await expect(inspector.getByTestId('keep-metadata')).toBeDisabled();
     });
     expect(magic(out.bytes, 8, 'WEBP')).toBe(true);
     // No EXIF chunk anywhere in the file.
@@ -204,8 +223,8 @@ test.describe('image conversions', () => {
       page,
       'unsized.svg',
       'image/png',
-      async (card) => {
-        await card.getByTestId('raster-width').fill('300');
+      async (inspector) => {
+        await inspector.getByTestId('raster-width').fill('300');
       },
       1
     );
@@ -249,10 +268,10 @@ test.describe('image conversions', () => {
   });
 
   test('quality and resize options take effect', async ({ page }) => {
-    const small = await convert(page, 'pattern.jpg', 'image/jpeg', async (card) => {
-      await card.getByTestId('quality-slider').fill('15');
-      await card.getByTestId('resize-mode').selectOption('scale');
-      await card.getByTestId('scale-percent').fill('50');
+    const small = await convert(page, 'pattern.jpg', 'image/jpeg', async (inspector) => {
+      await inspector.getByTestId('quality-slider').fill('15');
+      await choose(inspector.getByTestId('resize-mode'), 'scale');
+      await inspector.getByTestId('scale-percent').fill('50');
     });
     expect(small.dimensions).toBe('32×24');
     const full = await convert(page, 'pattern.jpg', 'image/jpeg', undefined, 1);
@@ -267,14 +286,10 @@ test.describe('batch and notices', () => {
       .getByTestId('file-input')
       .setInputFiles([fixture('pattern.png'), fixture('pattern.jpg')]);
     await expect(page.getByTestId('job-card')).toHaveCount(2);
-    await expect(page.getByTestId('job-card').nth(1)).toHaveAttribute('data-status', 'ready');
+    await expect(row(page, 1)).toHaveAttribute('data-status', 'ready');
     await page.getByTestId('convert-all').click();
-    await expect(page.getByTestId('job-card').nth(0)).toHaveAttribute('data-status', 'done', {
-      timeout: 60_000,
-    });
-    await expect(page.getByTestId('job-card').nth(1)).toHaveAttribute('data-status', 'done', {
-      timeout: 60_000,
-    });
+    await expect(row(page, 0)).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
+    await expect(row(page, 1)).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
     const downloadPromise = page.waitForEvent('download');
     await page.getByTestId('download-all').click();
     const download = await downloadPromise;
@@ -283,6 +298,27 @@ test.describe('batch and notices', () => {
     // Both default to WebP and share a base name, so the second entry is disambiguated.
     expect(Object.keys(zip).sort()).toEqual(['pattern (2).webp', 'pattern.webp']);
     for (const entry of Object.values(zip)) expect(entry.length).toBeGreaterThan(0);
+  });
+
+  test('ticked rows scope Convert to themselves', async ({ page }) => {
+    await page
+      .getByTestId('file-input')
+      .setInputFiles([fixture('pattern.png'), fixture('pattern.jpg')]);
+    await expect(row(page, 1)).toHaveAttribute('data-status', 'ready');
+    const convertAll = page.getByTestId('convert-all');
+    await expect(convertAll).toHaveText('Convert all');
+    await row(page, 1).getByTestId('job-check').check();
+    await expect(row(page, 1)).toHaveAttribute('data-checked', 'true');
+    await expect(convertAll).toHaveText('Convert (1)');
+    await convertAll.click();
+    await expect(row(page, 1)).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
+    await expect(row(page, 0)).toHaveAttribute('data-status', 'ready');
+    // The header tick takes every row, then none.
+    await page.getByTestId('select-all').click();
+    await expect(row(page, 0)).toHaveAttribute('data-checked', 'true');
+    await page.getByTestId('select-all').click();
+    await expect(row(page, 0)).toHaveAttribute('data-checked', 'false');
+    await expect(row(page, 1)).toHaveAttribute('data-checked', 'false');
   });
 
   test('ignores the video half of a Live Photo pair', async ({ page }) => {
@@ -300,35 +336,45 @@ test.describe('batch and notices', () => {
   });
 });
 
-test.describe('pages', () => {
-  test('the hero links open the modals; Esc and the close button return to the page', async ({
+test.describe('the workbench', () => {
+  test('the help opens with the page on the first visit, its tabs are routes, and it closes to the queue', async ({
     page,
   }) => {
-    await page.goto('/');
-    await page.getByTestId('open-how-it-works').click();
-    const how = page.getByTestId('modal-how-it-works');
-    await expect(how).toBeVisible();
+    // A first visit lands on How it works, beside the empty queue.
     await expect(page).toHaveURL(/[/]how-it-works$/);
-    await expect(how.getByRole('heading', { name: 'How it works' })).toBeVisible();
-    // Converter cards keep their format lists in a hover card.
-    await how.getByTestId('tab-converters').click();
-    await expect(how.locator('[data-id="image-codecs"]')).toContainText('in ·');
-    await how.locator('[data-id="image-codecs"]').hover();
-    await expect(page.getByRole('tooltip')).toContainText('JPEG');
-    await page.keyboard.press('Escape');
-    await expect(how).toBeHidden();
-    await expect(page).toHaveURL(/[/]$/);
-
-    await page.getByTestId('open-capabilities').click();
-    const caps = page.getByTestId('modal-capabilities');
-    await expect(caps).toBeVisible();
-    await expect(caps.getByTestId('device-stats')).toBeVisible();
-    // Info icons explain things in place, inside the modal's top layer too.
-    await caps.getByTestId('info-measure').hover();
-    await expect(page.getByRole('tooltip')).toContainText('Nothing is uploaded');
-    await caps.getByTestId('modal-close').click();
-    await expect(caps).toBeHidden();
+    const panel = page.getByTestId('side-panel');
+    await expect(panel).toHaveAttribute('data-panel', 'help');
+    await expect(page.getByTestId('help-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('tab-how')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('drop-zone')).toBeVisible();
+    // Converter cards keep their format lists in a hover card.
+    await page.getByTestId('see-converters').click();
+    await expect(page.locator('[data-id="image-codecs"]')).toContainText('in ·');
+    await page.locator('[data-id="image-codecs"]').hover();
+    await expect(page.getByRole('tooltip')).toContainText('JPEG');
+
+    await page.getByTestId('tab-device').click();
+    await expect(page).toHaveURL(/[/]capabilities$/);
+    await expect(page.getByTestId('device-stats')).toBeVisible();
+    // Info icons explain things in place.
+    await page.getByTestId('info-measure').hover();
+    await expect(page.getByRole('tooltip')).toContainText('Nothing is uploaded');
+
+    await page.getByTestId('help-close').click();
+    await expect(page).toHaveURL(/[/]$/);
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId('help-toggle')).toHaveAttribute('aria-pressed', 'false');
+    // The "?" brings back the tab that was showing.
+    await page.getByTestId('help-toggle').click();
+    await expect(page).toHaveURL(/[/]capabilities$/);
+    await expect(panel).toHaveAttribute('data-panel', 'help');
+    await page.getByTestId('help-close').click();
+    // Closing it is remembered across visits; the "?" still opens it.
+    await page.reload();
+    await expect(page).toHaveURL(/[/]$/);
+    await expect(panel).toHaveCount(0);
+    await page.getByTestId('help-toggle').click();
+    await expect(panel).toHaveAttribute('data-panel', 'help');
 
     await page.getByTestId('info-experimental').hover();
     await expect(page.getByRole('tooltip')).toContainText('remembered on this device');
@@ -338,83 +384,80 @@ test.describe('pages', () => {
     await expect(page.getByRole('tooltip')).toBeVisible();
   });
 
-  test('the page focuses once a file is added and relaxes when the list is emptied', async ({
+  test('a file takes the panel over as the inspector; the help and the inspector share it', async ({
     page,
   }) => {
-    await page.goto('/');
-    await expect(page.getByTestId('hero')).toHaveAttribute('data-compact', 'false');
-    await expect(page.getByTestId('format-explorer')).toHaveAttribute('data-open', 'true');
-    await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
-    await expect(page.getByTestId('hero')).toHaveAttribute('data-compact', 'true');
-    await expect(page.getByTestId('hero')).toContainText('without uploading');
-    await expect(page.getByTestId('hero')).not.toContainText('converted by your own browser');
-    await expect(page.getByTestId('drop-zone')).toHaveAttribute('data-compact', 'true');
-    // The Formats section stays at the bottom but folds; opening it is not remembered, and
-    // adding another file folds it again. The footer control is for phones only.
-    const explorer = page.getByTestId('format-explorer');
-    await expect(explorer).toHaveAttribute('data-open', 'false');
-    await expect(page.getByTestId('footer-formats')).toHaveCount(0);
-    await page.getByTestId('formats-toggle').click();
-    await expect(explorer).toHaveAttribute('data-open', 'true');
-    await page.getByTestId('file-input').setInputFiles(fixture('pattern-p3-exif.png'));
-    await expect(explorer).toHaveAttribute('data-open', 'false');
-    // The tools are still there, icon-only on the title's row, and the drop row and the files
-    // sit together in the middle of the space under the title.
-    const capabilities = page.getByTestId('open-capabilities');
-    await expect(capabilities).toBeVisible();
-    expect((await capabilities.boundingBox())!.width).toBeLessThan(48);
-    await expect
-      .poll(async () => {
-        const area = await page.getByTestId('work-area').boundingBox();
-        const drop = await page.getByTestId('drop-zone').boundingBox();
-        const list = await page.getByTestId('job-list').boundingBox();
-        const above = drop!.y - area!.y;
-        const below = area!.y + area!.height - (list!.y + list!.height);
-        return Math.abs(above - below);
-      })
-      .toBeLessThan(8);
-    await page.getByTestId('clear-all').click();
-    await page.getByTestId('clear-all').click();
-    await expect(page.getByTestId('hero')).toHaveAttribute('data-compact', 'false');
-    await expect(page.getByTestId('format-explorer')).toHaveAttribute('data-open', 'true');
-    await expect(page.getByTestId('footer-formats')).toHaveCount(0);
-    await expect(page.getByTestId('drop-zone-privacy')).toBeVisible();
+    const panel = page.getByTestId('side-panel');
+    await page
+      .getByTestId('file-input')
+      .setInputFiles([fixture('pattern.png'), fixture('pattern.jpg')]);
+    // The first file added opens in the inspector, in place of the help.
+    await expect(panel).toHaveAttribute('data-panel', 'inspector');
+    await expect(page).toHaveURL(/[/]$/);
+    const inspector = page.getByTestId('inspector');
+    await expect(inspector).toContainText('pattern.png');
+    await expect(row(page, 0)).toHaveAttribute('data-selected', 'true');
+    await expect(row(page, 1)).toHaveAttribute('data-selected', 'false');
+    await expect(inspector.getByTestId('inspector-target')).toHaveAttribute(
+      'data-value',
+      'image/webp'
+    );
+    // The file shows itself: a thumbnail in the row, the picture in the inspector.
+    await expect(row(page, 0).getByTestId('thumb')).toHaveAttribute('data-kind', 'picture');
+    await expect(inspector.getByTestId('source-preview')).toHaveAttribute('data-kind', 'picture');
+    await expect(inspector.getByTestId('source-preview').locator('img')).toHaveAttribute(
+      'src',
+      /^blob:/
+    );
+    // The targets name the engine that would do them, and the plan line agrees.
+    expect(await optionText(inspector.getByTestId('inspector-target'), 'image/jpeg')).toBe(
+      'JPEG · built-in codec'
+    );
+    await expect(inspector.getByTestId('plan-line')).toHaveAttribute('data-engine', 'wasm');
+    await expect(inspector.getByTestId('plan-line')).toContainText('built into this page');
+    await expect(row(page, 0)).toHaveAttribute('data-preflight', 'ok');
+    // The row's own select and the inspector's are the same choice.
+    await choose(row(page, 0).getByTestId('target-select'), 'image/png');
+    await expect(inspector.getByTestId('inspector-target')).toHaveAttribute(
+      'data-value',
+      'image/png'
+    );
+    // Options in the inspector reach the row's summary line.
+    await choose(inspector.getByTestId('resize-mode'), 'scale');
+    await expect(row(page, 0)).toContainText('Scale 50%');
+    // The help borrows the panel and gives it back; the selection survives.
+    await page.getByTestId('help-toggle').click();
+    await expect(panel).toHaveAttribute('data-panel', 'help');
+    await expect(row(page, 0)).toHaveAttribute('data-selected', 'true');
+    await page.getByTestId('help-close').click();
+    await expect(panel).toHaveAttribute('data-panel', 'inspector');
+    // Picking the other row switches the inspector; removing it from there empties the panel.
+    await inspect(page, row(page, 1));
+    await expect(inspector).toContainText('pattern.jpg');
+    await inspector.getByTestId('inspector-remove').click();
+    await expect(inspector.getByTestId('inspector-remove')).toHaveText('Press again to remove');
+    await inspector.getByTestId('inspector-remove').click();
+    await expect(page.getByTestId('job-card')).toHaveCount(1);
+    await expect(panel).toHaveAttribute('data-panel', 'empty');
+    await expect(panel).toContainText('One file in the queue');
   });
 
   test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 800 }, hasTouch: true });
 
-    test('with a file on the page the drop zone becomes a choose and a paste button', async ({
-      page,
-    }) => {
-      await page.goto('/');
+    test('the queue is a list of cards and a file opens as a sheet', async ({ page }) => {
+      // No help sheet over an empty phone page.
+      await expect(page).toHaveURL(/[/]$/);
+      await expect(page.getByTestId('help-sheet')).toBeHidden();
+      await expect(page.getByTestId('choose-files')).toContainText('Tap to choose files');
       await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
-      await expect(page.getByTestId('choose-files')).toBeVisible();
-      await expect(page.getByTestId('paste-button')).toContainText('Paste');
-      const choose = await page.getByTestId('choose-files').boundingBox();
-      const paste = await page.getByTestId('paste-button').boundingBox();
-      expect(choose!.width / paste!.width).toBeGreaterThan(1.7);
-      // The tool links keep their icons only; the Formats section leaves the page for a footer
-      // control (with a brief tip) that opens the modal, whose own tip carries the full story.
-      const link = page.getByTestId('open-capabilities');
-      await expect(link).toBeVisible();
-      expect((await link.boundingBox())!.width).toBeLessThan(48);
-      await expect(page.getByTestId('format-explorer')).toHaveCount(0);
-      await page.getByTestId('info-formats-footer').tap();
-      await expect(page.getByTestId('info-formats-footer-tooltip')).toContainText(
-        'Every format this page reads or writes'
-      );
-      await page.getByTestId('footer-formats').click();
-      await expect(page.getByTestId('modal-formats')).toBeVisible();
-      await page.getByTestId('modal-formats-lead').tap();
-      await expect(page.getByTestId('modal-formats-lead-tooltip')).toContainText('coloured dot');
-    });
-
-    test('the file toolbar stays on one row', async ({ page }) => {
-      await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
-      await expect(page.getByTestId('job-card')).toHaveAttribute('data-status', 'ready');
-      // Both boxes in one frame: the list is still sliding into place, and two reads at
-      // different moments would disagree by however far it moved in between.
+      await expect(row(page)).toHaveAttribute('data-status', 'ready');
+      // Nothing opens by itself on a phone; the strip stays for more files.
+      await expect(page.getByTestId('inspector-sheet')).toBeHidden();
+      await expect(page.getByTestId('drop-zone')).toHaveAttribute('data-mode', 'strip');
+      await expect(page.getByTestId('paste-button')).toBeVisible();
+      // The toolbar stays one row: count, strip switch, Convert all, Clear. Both boxes in one
+      // frame, since the list may still be sliding into place.
       await expect
         .poll(() =>
           page.evaluate(() => {
@@ -428,22 +471,34 @@ test.describe('pages', () => {
           })
         )
         .toBeLessThan(4);
+      await row(page).getByTestId('options-toggle').tap();
+      const sheet = page.getByTestId('inspector-sheet');
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByTestId('inspector')).toContainText('pattern.png');
+      await expect(sheet.getByTestId('inspector-target')).toHaveAttribute(
+        'data-value',
+        'image/webp'
+      );
+      await sheet.getByTestId('inspector-close').tap();
+      await expect(sheet).toBeHidden();
+      await expect(row(page)).toHaveAttribute('data-selected', 'false');
     });
 
-    test('the Formats header opens the map as a modal instead of unfolding it', async ({
+    test('the help opens as a sheet from the "?" and the Formats tab lights up the map', async ({
       page,
     }) => {
-      await page.goto('/');
-      await expect(page.getByTestId('format-explorer')).toContainText('tap to see');
-      await expect(page.getByTestId('formats-map')).toHaveCount(0);
-      await page.getByTestId('formats-toggle').click();
-      const modal = page.getByTestId('modal-formats');
-      await expect(modal).toBeVisible();
+      await page.getByTestId('help-toggle').tap();
+      const sheet = page.getByTestId('help-sheet');
+      await expect(sheet).toBeVisible();
+      await expect(page).toHaveURL(/[/]how-it-works$/);
+      await sheet.getByTestId('tab-formats').tap();
       await expect(page).toHaveURL(/[/]formats$/);
-      await modal.locator('[data-testid="format-chip"][data-mime="image/png"]').click();
-      await expect(modal).toContainText('PNG can become');
-      await modal.getByTestId('modal-close').click();
-      await expect(modal).toBeHidden();
+      await sheet.locator('[data-testid="format-chip"][data-mime="image/png"]').tap();
+      await expect(sheet).toContainText('PNG can become');
+      await sheet.getByTestId('info-formats').tap();
+      await expect(sheet.getByTestId('info-formats-tooltip')).toContainText('coloured dot');
+      await sheet.getByTestId('help-close').tap();
+      await expect(sheet).toBeHidden();
       await expect(page).toHaveURL(/[/]$/);
     });
   });
@@ -453,30 +508,30 @@ test.describe('pages', () => {
     context,
   }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.goto('/');
     await page.evaluate(() => navigator.clipboard.writeText('just text'));
     await page.getByTestId('paste-button').click();
     await expect(page.getByTestId('notice')).toContainText('Nothing to paste');
-    // The click did not open the file picker's zone as a job, and the privacy line sits at the bottom.
+    // The click did not open the file picker's zone as a job, and the notice can be dismissed.
     await expect(page.getByTestId('job-card')).toHaveCount(0);
-    const zone = await page.getByTestId('drop-zone').boundingBox();
-    const line = await page.getByTestId('drop-zone-privacy').boundingBox();
-    expect(zone!.y + zone!.height - (line!.y + line!.height)).toBeLessThan(20);
+    await expect(page.getByTestId('drop-zone-privacy')).toBeVisible();
+    await page.getByTestId('notice').getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.getByTestId('notice')).toHaveCount(0);
   });
 
-  test('capabilities page probes the main thread and a worker', async ({ page }) => {
+  test('this device probes the main thread and a worker', async ({ page }) => {
     await page.goto('/capabilities');
     const probes = page.getByTestId('probes-grid');
-    await page.getByTestId('tab-probes').click();
     await expect(probes).toBeVisible({ timeout: 30_000 });
     await expect(probes).toContainText('Cross-origin isolated');
     await expect(
       probes.locator('[data-testid="probe-chip"][data-id="cross-origin-isolated"]')
     ).toHaveAttribute('data-state', 'yes');
-    // The device tab reads what the browser exposes and turns it into plain statements.
-    await page.getByTestId('tab-device').click();
+    // The readings turn what the browser exposes into plain statements.
     await expect(page.getByTestId('device-stats')).toContainText(/cores/i);
     await expect(page.getByTestId('implication-parallel')).toBeVisible();
+    // Memory in use shows in the header and on the memory tile (Chromium reports it).
+    await expect(page.getByTestId('memory-meter')).toContainText(/[KMG]B/);
+    await expect(page.getByTestId('memory-live')).toContainText('in use');
     await page.getByTestId('measure-button').click();
     await expect(page.getByTestId('implication-video')).toBeVisible({ timeout: 90_000 });
     await expect(page.getByTestId('implication-image')).toContainText('WebP');
@@ -484,7 +539,7 @@ test.describe('pages', () => {
 
   test('removing and clearing ask twice, in place', async ({ page }) => {
     await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
-    await expect(page.getByTestId('job-card')).toHaveAttribute('data-status', 'ready');
+    await expect(row(page)).toHaveAttribute('data-status', 'ready');
     const remove = page.getByTestId('remove-job');
     const clear = page.getByTestId('clear-all');
     await expect(clear).toHaveText('Clear');
@@ -493,7 +548,7 @@ test.describe('pages', () => {
     await expect(clear).toHaveText('Confirm');
     await expect(clear).toHaveAccessibleName('Confirm clearing every file');
     // A press elsewhere disarms it, and the file is still there.
-    await page.getByTestId('hero').click();
+    await page.getByTestId('header').click();
     await expect(clear).toHaveAttribute('data-armed', 'false');
     await expect(clear).toHaveText('Clear');
     await expect(page.getByTestId('job-card')).toHaveCount(1);
@@ -504,16 +559,80 @@ test.describe('pages', () => {
     await page.keyboard.press('Escape');
     await expect(remove).toHaveAttribute('data-armed', 'false');
     await expect(page.getByTestId('job-card')).toHaveCount(1);
-    // Two presses remove.
+    // Two presses remove; the queue empties and the drop zone comes back.
     await remove.click();
     await remove.click();
     await expect(page.getByTestId('job-card')).toHaveCount(0);
+    await expect(page.getByTestId('drop-zone')).toHaveAttribute('data-mode', 'hero');
   });
 
-  test('the format map at the bottom of the page lights up what a format can become', async ({
-    page,
-  }) => {
-    await page.goto('/');
+  test('a long inspector scrolls inside the panel, never the page', async ({ page }) => {
+    // Short enough that the GIF → MP4 options push the properties table below the fold.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.getByTestId('file-input').setInputFiles(fixture('animated.gif'));
+    const inspector = page.getByTestId('inspector');
+    await expect(inspector.getByTestId('inspector-target')).toHaveAttribute(
+      'data-value',
+      'image/png'
+    );
+    const overflow = () =>
+      page.evaluate(
+        () => document.documentElement.scrollHeight - document.documentElement.clientHeight
+      );
+    for (const target of ['video/mp4', 'image/gif', 'video/mp4']) {
+      await choose(inspector.getByTestId('inspector-target'), target);
+      await expect(inspector.getByTestId('properties-panel')).toBeAttached();
+      await expect.poll(overflow).toBe(0);
+    }
+    // The panel itself is what scrolls.
+    const scrolls = await inspector.evaluate((node) => {
+      const container = node.parentElement!;
+      return container.scrollHeight > container.clientHeight;
+    });
+    expect(scrolls).toBe(true);
+  });
+
+  test('the checks say no before a conversion that cannot run', async ({ page }) => {
+    await page.getByTestId('file-input').setInputFiles({
+      name: 'huge.png',
+      mimeType: 'image/png',
+      buffer: pngClaiming(20000, 20000),
+    });
+    const card = row(page);
+    await expect(card).toHaveAttribute('data-preflight', 'block');
+    // The pill swaps with an animation, so the outgoing one is still in the tree for a moment.
+    await expect(card.locator('[data-testid="status-pill"][data-preflight="block"]')).toHaveText(
+      'Too large'
+    );
+    await expect(card.getByTestId('row-preflight')).toContainText('80 megapixels');
+    await expect(page.getByTestId('count-blocked')).toContainText('1 won’t run');
+    await expect(page.getByTestId('convert-all')).toBeDisabled();
+    // The inspector opened with it and says the same, with its Convert button off.
+    const inspector = page.getByTestId('inspector');
+    await expect(inspector.getByTestId('inspector-status')).toHaveText('Too large');
+    await expect(
+      inspector.locator('[data-testid="preflight-item"][data-level="block"]')
+    ).toContainText('more than a browser can decode');
+    await expect(inspector.getByTestId('convert-button')).toBeDisabled();
+    // A file that will run is offered, with the engine that will do it.
+    await page.getByTestId('file-input').setInputFiles(fixture('pattern.png'));
+    const fine = row(page, 1);
+    await expect(fine).toHaveAttribute('data-preflight', 'ok');
+    await expect(fine).toHaveAttribute('data-engine', 'wasm');
+    expect(await optionText(fine.getByTestId('target-select'), 'image/webp')).toBe(
+      'WebP · built-in codec'
+    );
+    await expect(page.getByTestId('convert-all')).toBeEnabled();
+    await expect(page.getByTestId('convert-all')).toHaveText('Convert all');
+    await page.getByTestId('convert-all').click();
+    await expect(fine).toHaveAttribute('data-status', 'done', { timeout: 90_000 });
+    // The blocked file was left alone rather than failed.
+    await expect(card).toHaveAttribute('data-status', 'ready');
+  });
+
+  test('the Formats tab lights up what a format can become', async ({ page }) => {
+    await page.goto('/formats');
+    await expect(page.getByTestId('tab-formats')).toHaveAttribute('aria-selected', 'true');
     const chip = (mime: string) =>
       page.locator('[data-testid="format-chip"][data-mime="' + mime + '"]');
     await expect(chip('image/heic')).toBeVisible();
@@ -522,7 +641,10 @@ test.describe('pages', () => {
     await expect(chip('image/jpeg')).toHaveAttribute('data-state', 'target');
     await expect(chip('image/jpeg')).toHaveAttribute('data-engine', 'wasm');
     await expect(chip('audio/mpeg')).toHaveAttribute('data-state', 'dimmed');
-    await expect(page.getByTestId('format-explorer')).toContainText('can become');
+    await expect(page.getByTestId('format-map')).toContainText('can become');
+    // Under the map: which engine does what, and where the file would land.
+    await expect(page.getByTestId('format-notes')).toContainText('built into this page');
+    await expect(page.getByTestId('format-notes')).toContainText('WebP pre-selected');
     await chip('video/quicktime').click();
     await expect(chip('video/mp4')).toHaveAttribute('data-state', 'target');
     await expect(chip('video/mp4')).toHaveAttribute('data-engine', 'remux');
@@ -531,24 +653,13 @@ test.describe('pages', () => {
     await expect(chip('image/png')).toHaveAttribute('data-engine', 'native');
     await expect(chip('image/svg+xml')).toHaveAttribute('data-state', 'dimmed');
 
-    // Experiments only light up once the switch is on: audio → SVG is a waveform.
+    // Experiments stay on the map as a promise: audio → SVG is a waveform, dashed and dim
+    // until the switch is on, then lit like any other target.
     await chip('audio/wav').click();
-    await expect(chip('image/svg+xml')).toHaveAttribute('data-state', 'dimmed');
+    await expect(chip('image/svg+xml')).toHaveAttribute('data-state', 'lab');
+    await expect(page.getByTestId('format-map')).toContainText('+4');
     await page.getByTestId('experimental-switch').check();
     await expect(chip('image/svg+xml')).toHaveAttribute('data-state', 'target');
     await expect(chip('image/svg+xml')).toHaveAttribute('data-experimental', 'true');
-
-    // The map folds away to nothing (and remembers it), then opens again.
-    const explorer = page.getByTestId('format-explorer');
-    await page.getByTestId('formats-toggle').click();
-    await expect(explorer).toHaveAttribute('data-open', 'false');
-    await expect(page.getByTestId('formats-map')).toHaveCSS('height', '0px');
-    await expect(explorer).toContainText('open to see what each can become');
-    await page.reload();
-    await expect(page.getByTestId('format-explorer')).toHaveAttribute('data-open', 'false');
-    await expect(page.getByTestId('formats-map')).toHaveCSS('height', '0px');
-    await page.getByTestId('formats-toggle').click();
-    await expect(chip('image/png')).toBeVisible();
-    await expect(page.getByTestId('formats-map')).not.toHaveCSS('height', '0px');
   });
 });

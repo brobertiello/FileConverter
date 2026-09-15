@@ -212,8 +212,15 @@ const TAG_LABELS: Array<[key: string, label: string]> = [
   ['description', 'Description'],
 ];
 
-async function probeMedia(blob: Blob): Promise<MediaFacts> {
+async function probeMedia(blob: Blob, mime: MimeType): Promise<MediaFacts> {
   const { inspectMedia, openInput } = await import('../handlers/video/shared/inspect');
+  if (mime === 'audio/aiff') {
+    // mediabunny does not read AIFF; the converter bridges it through WAV, and so does the probe.
+    const { aiffToWav } = await import('../handlers/audio/shared/aiff');
+    blob = new Blob([aiffToWav(new Uint8Array(await blob.arrayBuffer())).wav], {
+      type: 'audio/wav',
+    });
+  }
   const input = await openInput(blob);
   const [info, tags, tracks] = await Promise.all([
     inspectMedia(input),
@@ -254,12 +261,14 @@ async function probeMedia(blob: Blob): Promise<MediaFacts> {
           width: info.video.width,
           height: info.video.height,
           rotation: info.video.rotation,
+          canDecode: info.video.canDecode,
         }
       : null,
     audio: info.audio.map((track) => ({
       codec: track.codec,
       channels: track.channels,
       sampleRate: track.sampleRate,
+      canDecode: track.canDecode,
     })),
     otherTracks: tracks.filter((track) => !track.isVideoTrack() && !track.isAudioTrack()).length,
     tags: tagKeys,
@@ -275,7 +284,8 @@ export async function probeFacts(input: ConvertInput): Promise<FileFacts> {
     if (category === 'image') {
       return probeImageBytes(new Uint8Array(await input.blob.arrayBuffer()), input.mime);
     }
-    if (category === 'audio' || category === 'video') return await probeMedia(input.blob);
+    if (category === 'audio' || category === 'video')
+      return await probeMedia(input.blob, input.mime);
     return { kind: 'none', reason: 'unsupported category' };
   } catch (error) {
     return { kind: 'none', reason: error instanceof Error ? error.message : String(error) };

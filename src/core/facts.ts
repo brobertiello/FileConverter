@@ -46,8 +46,15 @@ export interface MediaFacts {
   kind: 'media';
   /** Seconds. */
   duration: number;
-  video: { codec: string | null; width: number; height: number; rotation: number } | null;
-  audio: Array<{ codec: string | null; channels: number; sampleRate: number }>;
+  video: {
+    codec: string | null;
+    width: number;
+    height: number;
+    rotation: number;
+    /** Whether this browser can decode the track; unset when the probe did not ask. */
+    canDecode?: boolean;
+  } | null;
+  audio: Array<{ codec: string | null; channels: number; sampleRate: number; canDecode?: boolean }>;
   /** Subtitle and other tracks the app does not carry. */
   otherTracks: number;
   /** Textual tag keys present (title, artist, …). */

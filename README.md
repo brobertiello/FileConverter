@@ -30,18 +30,33 @@ Phases 1 to 3 are complete.
   and video → a single frame at a chosen time. Behind the **Experimental** switch: video → contact
   sheet, audio → waveform or spectrogram picture (PNG, JPEG, WebP, SVG), and a set of images →
   timelapse, slideshow or animated GIF. `docs/ROADMAP.md` lists what could come next.
-- Batch download as ZIP, a capabilities page, and a "how it works" page.
+- Batch download as ZIP, and a help panel with three tabs: how it works, a format map, and
+  what this device can do.
 
-- **Properties, not settings**: each file is probed when added, and the options drawer shows
-  every property (transparency, EXIF, location, colour profile, tags, album art, tracks…) as it
-  is in the file and as it will be in the result, with a switch wherever there is a choice and
-  an eye that unfolds the metadata itself (EXIF fields, GPS position, profile name, tags, the
-  cover art).
-- **Capabilities that mean something**: the Capabilities modal describes this machine (cores,
+- **A workbench, not a form**: the queue is a table (tick rows to convert or combine just
+  those; change the target inline) and the panel beside it inspects the selected file. On
+  phones the same things open as bottom sheets.
+- **You see the file before you convert it**: a thumbnail on every row and, in the inspector,
+  the picture, a poster frame with the browser's own video player, or the cover art or
+  waveform with an audio player. Every target names the engine that would do it ("MP4 ·
+  stream copy", "WebP · built-in codec"), and a plan line says what will happen and, once the
+  device has been measured, roughly how long it takes.
+- **Limits are checked first**: a file the fallback converter would refuse, a picture too big
+  to decode, a missing track or a codec this browser cannot decode is flagged on its row and
+  kept out of "Convert all" instead of failing after the fact; caps that only trim the output
+  (GIF length, animation repeats) are noted up front. A memory meter in the header shows what
+  the tab is using, converters included, where the browser reports it.
+- **Properties, not settings**: each file is probed when added, and the inspector shows every
+  property (transparency, EXIF, location, colour profile, tags, album art, tracks…) as it is in
+  the file and as it will be in the result, with a switch wherever there is a choice and an eye
+  that unfolds the metadata itself (EXIF fields, GPS position, profile name, tags, the cover
+  art).
+- **Capabilities that mean something**: the This device tab describes this machine (cores,
   memory, GPU, storage, isolation), says what that means for conversions, and can measure the
   native and WebAssembly encode speed on demand.
-- **A format map** in the How-it-works modal: pick a format and everything it can become lights up, with
-  the engine that does the work.
+- **A format map** in the Formats tab: pick a format and everything it can become lights up,
+  with the engine that does the work, which formats the experimental switch would add, and
+  the target a dropped file would land on.
 - **Works offline** after the first visit: a service worker keeps the app shell and every codec
   it has used, so the PWA installs to a phone or desktop and converts with no connection at all.
 
@@ -72,6 +87,7 @@ npm run dev
 | `npm test`                  | Vitest unit tests (`src/**/*.test.ts`)                                                  |
 | `npm run test:e2e`          | Playwright tests against the production build (`npx playwright install chromium` first) |
 | `npm run fixtures`          | Regenerate the committed image fixtures through a real browser                          |
+| `npm run samples`           | Regenerate the hand-testing pack in `samples/` (bigger, richer files; see its README)   |
 | `npm run format`            | Prettier over the repo                                                                  |
 | `docker compose up --build` | Production-like container with the real nginx headers on http://localhost:3000          |
 
@@ -79,9 +95,9 @@ npm run dev
 
 ```
 src/
-  app/            React shell and routes
-  pages/          Convert, How it works, Capabilities
-  components/     DropZone, JobList, JobCard, OptionsDrawer, PrivacySwitch, InfoTip
+  app/            React shell: header, queue, side panel or sheets
+  pages/          the queue (ConvertPage) and the help tabs (HowItWorks, Capabilities)
+  components/     Header, DropZone, JobRow, Inspector, OptionsDrawer, PropertiesPanel, HelpPanel, FormatMap, Sheet
   core/
     detect.ts     magic-byte detection (+ SVG sniff, extension fallback)
     formats.ts    canonical format table and MIME normalisation
@@ -114,7 +130,8 @@ src/
   store/jobs.ts   Zustand job queue, settings, notices
   types/          hand-written declarations for gifenc and libheif-js
 docs/             development plan, architecture, decisions, deployment
-fixtures/         committed samples (see its README); tests/generate regenerates them
+fixtures/         tiny committed samples for the tests (see its README); tests/generate regenerates them
+samples/          a hand-testing pack of realistic pictures, sounds and clips; tests/samples regenerates it
 tests/e2e/        Playwright suites; tests/support holds the TIFF and ICC builders
 nginx/            container nginx config with COOP/COEP/CSP
 deploy/           droplet host nginx configs and compose files used by CI

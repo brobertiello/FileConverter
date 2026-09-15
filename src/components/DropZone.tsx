@@ -1,11 +1,11 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatForMime } from '../core/formats';
 import { addFiles } from '../core/run';
 import { useJobs } from '../store/jobs';
-import { AutoHeight } from './AutoHeight';
 import { PropertyGlyph } from './icons';
-import { useIsPhone } from './useMediaQuery';
+import { useSelectJob } from './useHelp';
+import { useIsWide } from './useMediaQuery';
 
 /** Media types the clipboard can hand over as a file. */
 const isMedia = (type: string) =>
@@ -29,13 +29,6 @@ async function readClipboardFiles(): Promise<File[] | null> {
   return files;
 }
 
-const fade = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1 },
-  exit: { opacity: 0 },
-  transition: { duration: 0.15 },
-};
-
 function UploadGlyph({ className }: { className: string }) {
   return (
     <svg
@@ -44,33 +37,40 @@ function UploadGlyph({ className }: { className: string }) {
       fill="none"
       stroke="currentColor"
       strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
     >
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M12 16V4m0 0-4 4m4-4 4 4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"
-      />
+      <path d="M12 16V5m0 0-4 4m4-4 4 4M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
     </svg>
   );
 }
 
 /**
- * Drop zone + click to browse + paste from clipboard, multi-file from the start (handoff §9).
- * Once files are on the page it shrinks (`compact`): one line on wide screens, and on phones a
- * pair of buttons, two thirds for choosing files and one third for pasting.
+ * Where files come in: drop, click to browse, or paste from the clipboard, multi-file from the
+ * start (handoff §9). Two shapes: `hero` fills the empty queue with the promise and two
+ * buttons; `strip` is the one-line "Drop more files" row above the list.
  */
-export function DropZone({ compact = false }: { compact?: boolean }) {
+export function DropZone({ mode }: { mode: 'hero' | 'strip' }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [active, setActive] = useState(false);
   const depth = useRef(0);
   const addNotice = useJobs((state) => state.addNotice);
-  const phone = useIsPhone();
-  const buttons = compact && phone;
+  const wide = useIsWide();
+  const selectJob = useSelectJob();
 
-  const accept = useCallback((list: FileList | File[] | null | undefined) => {
-    const files = list ? Array.from(list) : [];
-    if (files.length > 0) void addFiles(files);
-  }, []);
+  const accept = useCallback(
+    (list: FileList | File[] | null | undefined) => {
+      const files = list ? Array.from(list) : [];
+      if (files.length === 0) return;
+      void addFiles(files).then((ids) => {
+        // With room for the inspector, the first new file opens in it straight away so its
+        // options are one glance away. On phones a sheet would get in the way of the list.
+        if (wide && useJobs.getState().selectedId === null && ids[0]) selectJob(ids[0]);
+      });
+    },
+    [wide, selectJob]
+  );
 
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
@@ -107,154 +107,163 @@ export function DropZone({ compact = false }: { compact?: boolean }) {
     }
   };
 
-  const pasteButton = (className: string, label?: string) => (
-    <button
-      type="button"
-      className={className}
-      aria-label="Paste from your clipboard"
-      title="Paste from your clipboard"
-      data-testid="paste-button"
-      onClick={(event) => {
-        event.stopPropagation();
-        void pasteFromClipboard();
+  const dragProps = {
+    onDragEnter: (event: React.DragEvent) => {
+      event.preventDefault();
+      depth.current += 1;
+      setActive(true);
+    },
+    onDragOver: (event: React.DragEvent) => {
+      event.preventDefault();
+    },
+    onDragLeave: () => {
+      depth.current = Math.max(0, depth.current - 1);
+      if (depth.current === 0) setActive(false);
+    },
+    onDrop: (event: React.DragEvent) => {
+      event.preventDefault();
+      depth.current = 0;
+      setActive(false);
+      accept(event.dataTransfer.files);
+    },
+  };
+
+  const input = (
+    <input
+      ref={inputRef}
+      data-testid="file-input"
+      type="file"
+      multiple
+      className="hidden"
+      onChange={(event) => {
+        accept(event.target.files);
+        event.target.value = '';
       }}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      <PropertyGlyph icon="clipboard" className="size-4" />
-      {label}
-    </button>
+    />
   );
 
-  const idle = buttons ? 'rgba(0 0 0 / 0)' : 'rgba(15 23 42 / 0.45)';
-  const idleBorder = buttons ? 'rgba(0 0 0 / 0)' : 'rgb(51 65 85)';
+  const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+
+  if (mode === 'strip') {
+    return (
+      <motion.div
+        role="button"
+        tabIndex={0}
+        data-testid="drop-zone"
+        data-mode="strip"
+        onClick={openPicker}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openPicker();
+          }
+        }}
+        {...dragProps}
+        animate={{
+          borderColor: active ? 'rgb(56 189 248)' : 'rgb(31 41 55)',
+          backgroundColor: active ? 'rgba(14 165 233 / 0.10)' : 'rgba(0 0 0 / 0)',
+        }}
+        transition={{ duration: 0.15 }}
+        className="flex cursor-pointer items-center justify-center gap-2 rounded-[10px] border-[1.5px] border-dashed px-3 py-2 text-xs text-slate-400 outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+      >
+        <UploadGlyph className="size-3.5 shrink-0 text-sky-300" />
+        <span className="hidden sm:inline">
+          <span className="font-semibold text-slate-100">Drop more files</span>, click to browse, or
+          paste
+        </span>
+        <span className="font-semibold text-slate-100 sm:hidden">Add more files</span>
+        <button
+          type="button"
+          className="btn-icon size-6 text-slate-400 hover:text-sky-300"
+          aria-label="Paste from your clipboard"
+          title="Paste from your clipboard"
+          data-testid="paste-button"
+          onClick={(event) => {
+            stop(event);
+            void pasteFromClipboard();
+          }}
+          onKeyDown={stop}
+        >
+          <PropertyGlyph icon="clipboard" className="size-3.5" />
+        </button>
+        {input}
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div
-      role={buttons ? undefined : 'button'}
-      tabIndex={buttons ? -1 : 0}
+      role="button"
+      tabIndex={0}
       data-testid="drop-zone"
-      data-compact={compact ? 'true' : 'false'}
-      onClick={buttons ? undefined : openPicker}
+      data-mode="hero"
+      onClick={openPicker}
       onKeyDown={(event) => {
-        if (!buttons && (event.key === 'Enter' || event.key === ' ')) {
+        if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
           openPicker();
         }
       }}
-      onDragEnter={(event) => {
-        event.preventDefault();
-        depth.current += 1;
-        setActive(true);
-      }}
-      onDragOver={(event) => {
-        event.preventDefault();
-      }}
-      onDragLeave={() => {
-        depth.current = Math.max(0, depth.current - 1);
-        if (depth.current === 0) setActive(false);
-      }}
-      onDrop={(event) => {
-        event.preventDefault();
-        depth.current = 0;
-        setActive(false);
-        accept(event.dataTransfer.files);
-      }}
+      {...dragProps}
       animate={{
-        scale: active ? 1.01 : 1,
-        borderColor: active ? 'rgb(56 189 248)' : idleBorder,
-        backgroundColor: active ? 'rgba(14 165 233 / 0.10)' : idle,
+        borderColor: active ? 'rgb(56 189 248)' : 'rgb(31 41 55)',
+        backgroundColor: active ? 'rgba(14 165 233 / 0.10)' : 'rgb(11 18 32)',
       }}
-      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-      className={`group relative rounded-2xl border-2 border-dashed text-center outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${buttons ? '' : 'cursor-pointer'}`}
+      transition={{ duration: 0.15 }}
+      className="group relative flex min-h-[24rem] flex-1 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed px-5 py-10 text-center outline-none focus-visible:ring-2 focus-visible:ring-sky-400 sm:px-10"
     >
-      <AutoHeight>
-        <AnimatePresence mode="wait" initial={false}>
-          {compact ? (
-            <motion.div key="compact" {...fade}>
-              {buttons ? (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="btn-outline flex-[2] justify-center"
-                    data-testid="choose-files"
-                    onClick={openPicker}
-                  >
-                    <UploadGlyph className="size-4 text-sky-300" />
-                    Choose files
-                  </button>
-                  {pasteButton('btn-outline flex-1 justify-center', 'Paste')}
-                </div>
-              ) : (
-                <div className="flex items-center justify-center gap-3 px-5 py-3 text-sm text-slate-300">
-                  <span
-                    className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-800/80 text-sky-300"
-                    aria-hidden="true"
-                  >
-                    <UploadGlyph className="size-4" />
-                  </span>
-                  <span>
-                    <span className="font-medium text-white">Drop files here</span>, click to
-                    browse, or paste from your{' '}
-                    <span className="whitespace-nowrap">
-                      clipboard{' '}
-                      {pasteButton(
-                        'btn-icon -mt-0.5 inline-flex size-7 align-middle text-slate-400 hover:text-sky-300'
-                      )}
-                    </span>
-                  </span>
-                </div>
-              )}
-            </motion.div>
-          ) : (
-            <motion.div
-              key="full"
-              {...fade}
-              className="relative flex flex-col items-center gap-3 px-5 pt-9 pb-14 sm:px-6 sm:pt-14 sm:pb-16"
-            >
-              <span
-                className="flex size-12 items-center justify-center rounded-full bg-slate-800/80 text-sky-300 transition group-hover:bg-slate-800"
-                aria-hidden="true"
-              >
-                <UploadGlyph className="size-6" />
-              </span>
-              <span className="flex flex-col gap-1">
-                {/* Phones have no drag: the copy says tap, and skips "click to browse". */}
-                <span className="text-base font-medium">
-                  <span className="sm:hidden">Tap to choose files</span>
-                  <span className="hidden sm:inline">Drop files here</span>
-                </span>
-                <span className="text-sm text-slate-400">
-                  <span className="hidden sm:inline">or click to browse, </span>or paste from your{' '}
-                  <span className="whitespace-nowrap">
-                    clipboard{' '}
-                    {pasteButton(
-                      'btn-icon -mt-0.5 inline-flex size-7 align-middle text-slate-400 hover:text-sky-300'
-                    )}
-                  </span>
-                </span>
-              </span>
-              <span
-                className="absolute inset-x-4 bottom-3 text-xs text-slate-500"
-                data-testid="drop-zone-privacy"
-              >
-                Your files never leave this device.
-                <br className="sm:hidden" /> Nothing is uploaded, to us or to anyone else.
-              </span>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </AutoHeight>
-      <input
-        ref={inputRef}
-        data-testid="file-input"
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(event) => {
-          accept(event.target.files);
-          event.target.value = '';
-        }}
-      />
+      <span
+        className="flex size-14 items-center justify-center rounded-full bg-tint text-sky-300 transition group-hover:bg-sky-400/15"
+        aria-hidden="true"
+      >
+        <UploadGlyph className="size-6" />
+      </span>
+      <h1 className="mt-1.5 text-[1.375rem] font-semibold tracking-tight text-balance text-white sm:text-[1.625rem]">
+        Convert files <strong className="font-extrabold">without uploading</strong> them.
+      </h1>
+      <p className="max-w-md text-sm text-pretty text-slate-400">
+        <span className="hidden sm:inline">
+          Images, audio and video, converted by your own browser. Drop files here, click to browse,
+          or paste from your clipboard.
+        </span>
+        <span className="sm:hidden">Images, audio and video, converted by your own phone.</span>
+      </p>
+      <div className="mt-2 flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+        <button
+          type="button"
+          className="btn-primary py-3 text-[15px] sm:py-2 sm:text-sm"
+          data-testid="choose-files"
+          onClick={(event) => {
+            stop(event);
+            openPicker();
+          }}
+          onKeyDown={stop}
+        >
+          <span className="sm:hidden">Tap to choose files</span>
+          <span className="hidden sm:inline">Choose files</span>
+        </button>
+        <button
+          type="button"
+          className="btn-outline py-3 text-[15px] sm:py-2 sm:text-sm"
+          aria-label="Paste from your clipboard"
+          title="Paste from your clipboard"
+          data-testid="paste-button"
+          onClick={(event) => {
+            stop(event);
+            void pasteFromClipboard();
+          }}
+          onKeyDown={stop}
+        >
+          <PropertyGlyph icon="clipboard" className="size-4" />
+          <span className="sm:hidden">Paste from your clipboard</span>
+          <span className="hidden sm:inline">Paste</span>
+        </button>
+      </div>
+      <p className="mt-4 text-xs text-slate-500" data-testid="drop-zone-privacy">
+        <span className="hidden sm:inline">Your files never leave this device. </span>
+        Nothing is uploaded, to us or to anyone else.
+      </p>
+      {input}
     </motion.div>
   );
 }

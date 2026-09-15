@@ -190,11 +190,34 @@ outputs only ffmpeg writes here (OGG Vorbis, AVI).
 - Debugging: set `localStorage['debug:ffmpeg'] = '1'` and ffmpeg's own log, plus the argv, is
   mirrored to the console. Failures always carry the last log lines in the error detail.
 
-## Pages and modals
+## The workbench (`src/app/App.tsx`)
 
-There is one page (`ConvertPage`). "How it works" and "Capabilities" render inside `Modal`, a
-native `<dialog>` wrapper, and are opened by the route (`/how-it-works`, `/capabilities`) so
-links, history and the PWA start URL behave; the hero's two links are plain router links (D42).
+One page in three parts (D53): a header that never changes shape (the mark, a privacy pill, the
+memory meter, a "?"), the queue (`ConvertPage`: the toolbar with the batch actions, a strip for
+more files, one `JobRow` per file with the "Becomes" dropdown inline, and a footer with the
+credit, the experimental switch and the licence), and a side
+panel. The panel shows the help (`HelpPanel`, three tabs driven by the routes `/how-it-works`,
+`/formats` and `/capabilities`, so links, history and the PWA start URL behave) or the
+`Inspector` for the selected row: the file itself (`SourcePreview`), what it is, the target with
+the engine behind each choice (`TargetOptions`), the plan and the pre-flight checks
+(`PlanChecks`), `OptionsDrawer`, `PropertiesPanel`, progress, and the result with its download.
+Selection (`selectedId`) and the ticked rows (`checkedIds`, which scope Convert and Combine)
+live in the jobs store; the device store (`src/store/device.ts`) holds what the browser says
+about the machine, the opt-in speed measurement and the memory readings the header's
+`MemoryMeter` shows. Below the `lg` breakpoint the panel becomes two bottom sheets (`Sheet`, a
+native `<dialog>`), and rows become cards. Notices are toasts (`Toasts`).
+
+Every dropdown is `Select` (`src/components/Select.tsx`): a button that opens a listbox portalled
+into the nearest `<dialog>` or the body with fixed positioning (as the "i" tips are), with the
+keyboard handling of a native menu plus groups (stacked, or as tabs with left and right arrows
+between them), hints, colour dots, swatches and badges the native control cannot show.
+`useTargetGroups` (`TargetOptions.tsx`) builds the target tabs for the row and the inspector,
+one per kind with the upload's own first, from the same engine table the plan line uses; a kind
+only the experimental switch reaches keeps a locked tab, its options disabled and tagged, found
+through the planner the way the format map finds them (D56). The result's
+name is `Job.outputName` (the "Save as" field, `NameField`) resolved by `savedName` in
+`src/core/naming.ts` (pure, unit-tested) whenever a download link renders, never fixed when the
+conversion ran (D55).
 
 ## Facts and properties (`src/core/facts.ts`, `src/core/probe.ts`)
 
@@ -203,9 +226,32 @@ presence, animation, EXIF, GPS, ICC, thumbnail and orientation from their header
 give tracks, rotation, tags and artwork through mediabunny without decoding. The result lands on
 the job as `facts`, including the read-only extras the eye button unfolds (EXIF fields, GPS,
 ICC name, tag values, the cover image as a data URL). `describeProperties(facts, { target, options, stripAll, engine })` is pure
-and unit-tested; the `PropertiesPanel` component renders its rows inside the options drawer and
-writes the switches back through `toggleToOptions`. The About page's `FormatExplorer` is built
-from the same planner calls the converter uses.
+and unit-tested; the `PropertiesPanel` component renders its rows in the inspector and writes
+the switches back through `toggleToOptions`. The help's `FormatMap` is built from the same
+planner calls the converter uses.
+
+## Previews, pre-flight and memory (`src/core/preview.ts`, `preflight.ts`, `memory.ts`)
+
+Once the facts are in, the same pool worker makes the file's preview (D54): the browser's
+decoder shrinks images while decoding (`createImageBitmap` with a resize), HEIC and TIFF go
+through the app's decoders, video gives one keyframe near the start through mediabunny's
+`CanvasSink`, audio gives its cover art or a waveform reduced by `PeakAccumulator`. The result
+is a small WebP on the job (`preview`), shown by `Thumb` in rows and `SourcePreview` in the
+inspector, which also points the browser's own `<video>` or `<audio>` at the file. Object URLs
+for previews and files share the reference-counted helper results use.
+
+`preflight(input)` is pure: given the pair, the options, the facts, the size, the planner's
+candidate strategies and a few device facts, it says which engine will really run (a copy that
+cannot copy falls through to the next candidate, exactly as the runner would), how (one line),
+how long when the device has been measured (`estimates.ts`), and every limit the handlers would
+only report after starting, as blocks, warnings and notes. `src/core/assess.ts` gathers the
+inputs from a job; `usePreflight` and `useTargetEngines` feed rows, the inspector and the
+"Becomes" options. Blocked jobs keep `status: 'ready'` but are not offered to Convert.
+
+`memory.ts` reads what Chromium exposes (`measureUserAgentSpecificMemory` for the whole page
+once cross-origin isolated, `performance.memory` for the tab's heap); the device store samples
+on a timer and `MemoryMeter` renders the larger reading against the heap limit. Where the
+browser reports nothing, the meter is not rendered.
 
 ## Offline (`src/sw/`)
 

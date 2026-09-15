@@ -62,8 +62,61 @@ export function seconds(value: number): string {
 }
 
 /** "under 1 s" or "~3.2 s": an estimate, so it carries a tilde unless it is already a bound. */
-function approx(value: number): string {
+export function approx(value: number): string {
   return value < 1 ? seconds(value) : `~${seconds(value)}`;
+}
+
+/** The fallback's H.264 rate at 640×360 with four threads (docs/PERFORMANCE.md). */
+const FFMPEG_FPS_AT_360P = 100;
+/** Without cross-origin isolation the fallback runs on one thread. */
+const FFMPEG_SINGLE_THREAD_FACTOR = 0.35;
+/** Sources rarely say their frame rate up front; most are close to this. */
+const ASSUMED_SOURCE_FPS = 30;
+
+/**
+ * Seconds to re-encode `duration` seconds of video at `width`×`height`: from the measured
+ * WebCodecs rate for the native path (null until the user has measured), or from the fallback's
+ * known rate, both scaled by the pixel count.
+ */
+export function transcodeSeconds(
+  engine: 'native' | 'ffmpeg',
+  duration: number,
+  width: number,
+  height: number,
+  measured: Measurements | null | undefined,
+  isolated: boolean
+): number | null {
+  const pixels = Math.max(1, width * height);
+  const frames = Math.max(0, duration) * ASSUMED_SOURCE_FPS;
+  let pixelsPerSecond: number;
+  if (engine === 'native') {
+    if (!measured?.videoFps) return null;
+    pixelsPerSecond = measured.videoFps * measured.videoFrame.width * measured.videoFrame.height;
+  } else {
+    pixelsPerSecond = FFMPEG_FPS_AT_360P * 640 * 360 * (isolated ? 1 : FFMPEG_SINGLE_THREAD_FACTOR);
+  }
+  return (frames * pixels) / pixelsPerSecond;
+}
+
+/** Encode time of each image target relative to WebP, the one the measurement runs. */
+const IMAGE_COST: Readonly<Record<string, number>> = {
+  'image/webp': 1,
+  'image/jpeg': 0.4,
+  'image/png': 1.5,
+  'image/avif': 6,
+  'image/gif': 0.8,
+  'image/bmp': 0.1,
+  'image/x-icon': 0.3,
+};
+
+/** Seconds to encode `megapixels` into `target`, from the measured WebP rate; null unmeasured. */
+export function imageSeconds(
+  megapixels: number,
+  target: string,
+  measured: Measurements | null | undefined
+): number | null {
+  if (!measured?.webpMegapixelsPerSecond) return null;
+  return (megapixels / measured.webpMegapixelsPerSecond) * (IMAGE_COST[target] ?? 1);
 }
 
 export function implications(device: DeviceSummary, measured?: Measurements | null): Implication[] {

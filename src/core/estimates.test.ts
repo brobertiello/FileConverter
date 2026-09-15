@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ffmpegThreads, implications, poolSize, seconds, type DeviceSummary } from './estimates';
+import {
+  ffmpegThreads,
+  imageSeconds,
+  implications,
+  poolSize,
+  seconds,
+  transcodeSeconds,
+  type DeviceSummary,
+  type Measurements,
+} from './estimates';
 
 const laptop: DeviceSummary = {
   cores: 8,
@@ -81,5 +90,24 @@ describe('device implications', () => {
     });
     expect(none['video']!.headline).toBe('No native video encoder');
     expect(none['image']).toBeUndefined();
+  });
+
+  it('scales the measured rates to a clip and a picture', () => {
+    const measured: Measurements = {
+      videoFps: 240,
+      videoCodec: 'H.264',
+      videoHardware: true,
+      videoFrame: { width: 640, height: 360 },
+      webpMegapixelsPerSecond: 10,
+    };
+    // 30 s at 30 fps of 1280×720 against 240 fps at 640×360: 900 frames × 4 / 240.
+    expect(transcodeSeconds('native', 30, 1280, 720, measured, true)).toBeCloseTo(15, 3);
+    expect(transcodeSeconds('native', 30, 1280, 720, null, true)).toBeNull();
+    // The fallback has a known rate: 100 fps at 640×360 with four threads, a third of it alone.
+    expect(transcodeSeconds('ffmpeg', 30, 640, 360, null, true)).toBeCloseTo(9, 3);
+    expect(transcodeSeconds('ffmpeg', 30, 640, 360, null, false)).toBeCloseTo(9 / 0.35, 3);
+    expect(imageSeconds(12, 'image/webp', measured)).toBeCloseTo(1.2, 3);
+    expect(imageSeconds(12, 'image/avif', measured)).toBeCloseTo(7.2, 3);
+    expect(imageSeconds(12, 'image/avif', null)).toBeNull();
   });
 });

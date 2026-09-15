@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { choose, inspect, row } from './ui';
 
 const fixture = (relative: string) =>
   fileURLToPath(new URL(`../../fixtures/${relative}`, import.meta.url));
@@ -26,15 +27,16 @@ test('converts a mislabeled PNG to JPEG in a worker with no upload @webkit', asy
   await page.goto('/');
   await page.getByTestId('file-input').setInputFiles(fixture('images/mislabeled-png.jpg'));
 
-  const card = page.getByTestId('job-card');
+  const card = row(page);
   await expect(card).toHaveAttribute('data-status', 'ready');
   await expect(card).toContainText('bytes say PNG');
 
-  await page.getByTestId('target-select').selectOption('image/jpeg');
-  await page.getByTestId('convert-button').click();
+  await choose(card.getByTestId('target-select'), 'image/jpeg');
+  const inspector = await inspect(page, card);
+  await inspector.getByTestId('convert-button').click();
   await expect(card).toHaveAttribute('data-status', 'done', { timeout: 30_000 });
 
-  const download = page.getByTestId('download-link');
+  const download = card.getByTestId('download-link');
   await expect(download).toHaveAttribute('download', 'mislabeled-png.jpg');
   const href = (await download.getAttribute('href')) ?? '';
   expect(href).toMatch(/^blob:/);

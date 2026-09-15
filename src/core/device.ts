@@ -1,3 +1,6 @@
+import { isLikelyMobile } from '../config/limits';
+import type { PreflightDevice } from './preflight';
+
 /**
  * What the browser will say about the machine, for the capabilities page. Everything here is
  * read locally and stays on the page; nothing is sent anywhere (there is nowhere to send it).
@@ -56,6 +59,16 @@ function platformName(nav: Navigator & NavigatorExtras): string {
   if (/CrOS/.test(ua)) return 'ChromeOS';
   if (/Linux/.test(ua)) return 'Linux';
   return 'unknown';
+}
+
+/** The three facts the pre-flight checks need, read synchronously: no GPU, no storage query. */
+export function quickDevice(): PreflightDevice {
+  const nav = typeof navigator === 'undefined' ? null : (navigator as Navigator & NavigatorExtras);
+  return {
+    memoryGb: typeof nav?.deviceMemory === 'number' ? nav.deviceMemory : null,
+    mobile: nav ? (nav.userAgentData?.mobile ?? isLikelyMobile(nav.userAgent)) : false,
+    isolated: typeof crossOriginIsolated !== 'undefined' && crossOriginIsolated,
+  };
 }
 
 export async function describeDevice(): Promise<DeviceStats> {

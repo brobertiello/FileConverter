@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
+import { choose, inspect as openInspector, row } from './ui';
 
 const videoFixture = (name: string) =>
   fileURLToPath(new URL(`../../fixtures/video/${name}`, import.meta.url));
@@ -45,21 +46,19 @@ async function convert(
   page: Page,
   path: string,
   target: string,
-  configure?: (card: Locator) => Promise<void>,
+  configure?: (inspector: Locator) => Promise<void>,
   index = 0
 ): Promise<Converted> {
   await page.getByTestId('file-input').setInputFiles(path);
-  const card = page.getByTestId('job-card').nth(index);
+  const card = row(page, index);
   await expect(card).toHaveAttribute('data-status', 'ready');
-  await card.getByTestId('target-select').selectOption(target);
-  if (configure) {
-    await card.getByTestId('options-toggle').click();
-    await configure(card);
-  }
-  await card.getByTestId('convert-button').click();
+  await choose(card.getByTestId('target-select'), target);
+  const inspector = await openInspector(page, card);
+  if (configure) await configure(inspector);
+  await inspector.getByTestId('convert-button').click();
   await expect(card).toHaveAttribute('data-status', /^(done|failed)$/, { timeout: 240_000 });
   if ((await card.getAttribute('data-status')) === 'failed') {
-    const summary = (await card.innerText()).replace(/\s+/g, ' ');
+    const summary = (await inspector.innerText()).replace(/\s+/g, ' ');
     throw new Error(`job failed: ${summary}\n${consoleLog.slice(-30).join('\n')}`);
   }
   const href = (await card.getByTestId('download-link').getAttribute('href')) ?? '';
@@ -72,7 +71,7 @@ async function convert(
   }, href);
   return {
     handler: (await card.getAttribute('data-handler')) ?? '',
-    warnings: await card.getByTestId('result-warning').allTextContents(),
+    warnings: await inspector.getByTestId('result-warning').allTextContents(),
     dimensions: await text(card, 'result-dimensions'),
     duration: await text(card, 'result-duration'),
     bytes: new Uint8Array(Buffer.from(b64, 'base64')),
@@ -144,7 +143,7 @@ test.describe('ffmpeg.wasm fallback', () => {
         const values = await fps
           .locator('option')
           .evaluateAll((nodes) => nodes.map((node) => (node as HTMLOptionElement).value));
-        await fps.selectOption(values[0]!);
+        await choose(fps, values[0]!);
       } else {
         await fps.fill('5');
       }
@@ -185,12 +184,14 @@ test.describe('ffmpeg.wasm fallback', () => {
       await route.continue();
     });
     await page.getByTestId('file-input').setInputFiles(videoFixture('clip-legacy.avi'));
-    const first = page.getByTestId('job-card').nth(0);
+    const first = row(page, 0);
     await expect(first).toHaveAttribute('data-status', 'ready');
-    await first.getByTestId('target-select').selectOption('video/mp4');
-    await first.getByTestId('convert-button').click();
+    await choose(first.getByTestId('target-select'), 'video/mp4');
+    const inspector = await openInspector(page, first);
+    await inspector.getByTestId('convert-button').click();
     await expect(first).toHaveAttribute('data-status', 'running', { timeout: 60_000 });
     await expect(first).toContainText('Loading converter');
+    // The row carries a stop button while it runs; the inspector has the wordy one.
     await first.getByTestId('cancel-button').click();
     await expect(first).toHaveAttribute('data-status', 'cancelled', { timeout: 10_000 });
     release();

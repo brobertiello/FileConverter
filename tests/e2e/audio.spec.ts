@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { ALL_FORMATS, BufferSource, Input } from 'mediabunny';
+import { choose, inspect as openInspector, optionText, row } from './ui';
 
 const fixture = (name: string) =>
   fileURLToPath(new URL(`../../fixtures/audio/${name}`, import.meta.url));
@@ -20,18 +21,16 @@ async function convert(
   page: Page,
   path: string,
   target: string,
-  configure?: (card: Locator) => Promise<void>,
+  configure?: (inspector: Locator) => Promise<void>,
   index = 0
 ): Promise<Converted> {
   await page.getByTestId('file-input').setInputFiles(path);
-  const card = page.getByTestId('job-card').nth(index);
+  const card = row(page, index);
   await expect(card).toHaveAttribute('data-status', 'ready');
-  await card.getByTestId('target-select').selectOption(target);
-  if (configure) {
-    await card.getByTestId('options-toggle').click();
-    await configure(card);
-  }
-  await card.getByTestId('convert-button').click();
+  await choose(card.getByTestId('target-select'), target);
+  const inspector = await openInspector(page, card);
+  if (configure) await configure(inspector);
+  await inspector.getByTestId('convert-button').click();
   await expect(card).toHaveAttribute('data-status', 'done', { timeout: 120_000 });
   const href = (await card.getByTestId('download-link').getAttribute('href')) ?? '';
   expect(href).toMatch(/^blob:/);
@@ -47,7 +46,7 @@ async function convert(
     : null;
   return {
     handler: (await card.getAttribute('data-handler')) ?? '',
-    warnings: await card.getByTestId('result-warning').allTextContents(),
+    warnings: await inspector.getByTestId('result-warning').allTextContents(),
     duration,
     bytes: new Uint8Array(Buffer.from(b64, 'base64')),
     href,
@@ -119,6 +118,22 @@ test.describe('audio conversions', () => {
     expect(info.tags.images?.length).toBe(1);
     expect(info.tags.images?.[0]?.mimeType).toBe('image/png');
     expect(out.duration).toBe('0:01');
+  });
+
+  test('previews: the cover art of a tagged song, the waveform of a plain one, and a player', async ({
+    page,
+  }) => {
+    await page
+      .getByTestId('file-input')
+      .setInputFiles([fixture('tone-art.m4a'), fixture('tone.wav')]);
+    await expect(row(page, 0).getByTestId('thumb')).toHaveAttribute('data-kind', 'artwork');
+    await expect(row(page, 1).getByTestId('thumb')).toHaveAttribute('data-kind', 'waveform');
+    const inspector = await openInspector(page, row(page, 1));
+    await expect(inspector.getByTestId('source-waveform')).toHaveAttribute('src', /^blob:/);
+    await expect(inspector.locator('audio')).toHaveAttribute('src', /^blob:/);
+    const target = inspector.getByTestId('inspector-target');
+    expect(await optionText(target, 'audio/mpeg')).toBe('MP3 · browser codecs');
+    expect(await optionText(target, 'audio/wav')).toBe('WAV · stream copy');
   });
 
   test('"Strip everything" removes tags and artwork from audio', async ({ page }) => {
@@ -230,9 +245,9 @@ test.describe('audio conversions', () => {
 
   test('sample rate, channel, bitrate and trim options are honoured', async ({ page }) => {
     const small = await convert(page, fixture('tone.wav'), 'audio/mpeg', async (card) => {
-      await card.getByTestId('audio-bitrate').selectOption('96');
-      await card.getByTestId('sample-rate').selectOption('22050');
-      await card.getByTestId('channels').selectOption('1');
+      await choose(card.getByTestId('audio-bitrate'), '96');
+      await choose(card.getByTestId('sample-rate'), '22050');
+      await choose(card.getByTestId('channels'), '1');
       await card.getByTestId('trim-end').fill('0.5');
     });
     const info = await inspect(small.bytes);
@@ -266,11 +281,11 @@ test.describe('audio conversions', () => {
       fixture('tone.wav'),
       'video/webm',
       async (card) => {
-        await card.getByTestId('still-source').selectOption('image');
+        await choose(card.getByTestId('still-source'), 'image');
         await card.getByTestId('background-file').setInputFiles(imageFixture('pattern.jpg'));
         await expect(card).toContainText('Picture: pattern.jpg');
-        await card.getByTestId('frame-preset').selectOption('square');
-        await card.getByTestId('still-fit').selectOption('blur');
+        await choose(card.getByTestId('frame-preset'), 'square');
+        await choose(card.getByTestId('still-fit'), 'blur');
         await card.getByTestId('trim-end').fill('0.5');
       },
       1

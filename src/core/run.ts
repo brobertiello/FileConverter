@@ -1,12 +1,13 @@
 import * as Comlink from 'comlink';
-import { LIMITS, isLikelyMobile } from '../config/limits';
 import { ALL_MANIFESTS } from '../handlers/main';
 import { useJobs, type Job, type JobPart } from '../store/jobs';
 import { detectType } from './detect';
-import { ConversionError, formatBytes, serializeError, type SerializedError } from './errors';
+import { ConversionError, serializeError, type SerializedError } from './errors';
 import type { FileFacts } from './facts';
-import { extensionOf, formatForMime, labelForMime, renameForMime } from './formats';
+import { extensionOf, formatForMime, labelForMime } from './formats';
+import { outputFileName } from './naming';
 import { preferredTarget, resolveCandidates, validTargets, type PlannerOptions } from './planner';
+import type { Preview } from './preview';
 import { HandlerRegistry } from './registry';
 import type {
   ConversionPair,
@@ -68,13 +69,6 @@ export async function addFiles(input: File[]): Promise<string[]> {
   for (const sidecar of sidecars) {
     store.addNotice(`Skipped ${sidecar.name}: it is the video half of a Live Photo.`);
   }
-  if (typeof navigator !== 'undefined' && isLikelyMobile(navigator.userAgent)) {
-    for (const file of files.filter((f) => f.size > LIMITS.mobileWarnBytes)) {
-      store.addNotice(
-        `${file.name} is ${formatBytes(file.size)}. Phone browsers have little memory to spare, so a conversion this large may fail; a laptop is the safer bet.`
-      );
-    }
-  }
   const ids = store.addFiles(files);
   await Promise.all(
     ids.map(async (id, index) => {
@@ -88,6 +82,7 @@ export async function addFiles(input: File[]): Promise<string[]> {
         targets,
         target: detection.mime ? preferredTarget(detection.mime, targets) : null,
         status: targets.length > 0 ? 'ready' : 'unsupported',
+        ...(targets.length === 0 ? { previewState: 'done' as const } : {}),
       });
       if (detection.mime && targets.length > 0) {
         void probeJob(id, { blob: file, mime: detection.mime, name: file.name });
@@ -107,44 +102,57 @@ const AUDIO_ONLY_REFINEMENT: Readonly<Partial<Record<string, MimeType>>> = {
  * Fills in the properties panel; a failed probe just leaves the panel empty. An MP4 or MOV that
  * turns out to have no video track is re-classified as M4A, so it is offered the audio targets
  * (and a still-picture video) rather than a remux that would copy silence over no picture.
+ * Once the facts are in, the same worker pool makes the file's preview.
  */
 async function probeJob(id: string, input: ConvertInput): Promise<void> {
+  let facts: FileFacts;
   try {
-    const facts: FileFacts = await getWorkerPool().run((api): Promise<FileFacts> =>
-      api.probeFacts(input)
-    );
-    const job = useJobs.getState().jobs.find((candidate) => candidate.id === id);
-    if (!job) return;
-    const refined = AUDIO_ONLY_REFINEMENT[input.mime];
-    if (
-      refined &&
-      facts.kind === 'media' &&
-      !facts.video &&
-      facts.audio.length > 0 &&
-      job.status === 'ready' &&
-      job.detection
-    ) {
-      const targets = validTargets(registry, refined, plannerOptionsFor(jobKind(job)));
-      useJobs.getState().updateJob(id, {
-        facts,
-        detection: {
-          ...job.detection,
-          mime: refined,
-          extensionMismatch: false,
-          rawMime: `${job.detection.rawMime ?? input.mime} (no video track)`,
-        },
-        targets,
-        target:
-          job.target && targets.includes(job.target)
-            ? job.target
-            : preferredTarget(refined, targets),
-      });
-      return;
-    }
-    useJobs.getState().updateJob(id, { facts });
+    facts = await getWorkerPool().run((api): Promise<FileFacts> => api.probeFacts(input));
   } catch {
-    useJobs.getState().updateJob(id, { facts: { kind: 'none', reason: 'probe failed' } });
+    facts = { kind: 'none', reason: 'probe failed' };
   }
+  const job = useJobs.getState().jobs.find((candidate) => candidate.id === id);
+  if (!job) return;
+  const refined = AUDIO_ONLY_REFINEMENT[input.mime];
+  let mime = input.mime;
+  if (
+    refined &&
+    facts.kind === 'media' &&
+    !facts.video &&
+    facts.audio.length > 0 &&
+    job.status === 'ready' &&
+    job.detection
+  ) {
+    mime = refined;
+    const targets = validTargets(registry, refined, plannerOptionsFor(jobKind(job)));
+    useJobs.getState().updateJob(id, {
+      facts,
+      detection: {
+        ...job.detection,
+        mime: refined,
+        extensionMismatch: false,
+        rawMime: `${job.detection.rawMime ?? input.mime} (no video track)`,
+      },
+      targets,
+      target:
+        job.target && targets.includes(job.target) ? job.target : preferredTarget(refined, targets),
+    });
+  } else {
+    useJobs.getState().updateJob(id, { facts });
+  }
+  await previewJob(id, { ...input, mime }, facts);
+}
+
+/** Asks a worker for the file's preview; a job removed meanwhile just drops the result. */
+async function previewJob(id: string, input: ConvertInput, facts: FileFacts): Promise<void> {
+  let preview: Preview | null = null;
+  try {
+    preview = await getWorkerPool().run((api) => api.preview(input, facts));
+  } catch {
+    // No preview is not a failure of anything the user asked for.
+  }
+  if (!useJobs.getState().jobs.some((job) => job.id === id)) return;
+  useJobs.getState().updateJob(id, { preview, previewState: 'done' });
 }
 
 /**
@@ -204,6 +212,7 @@ export async function createSequence(ids: readonly string[]): Promise<string | n
     targets,
     target: preferredTarget(first.mime, targets, 'sequence'),
     status: targets.length > 0 ? 'ready' : 'unsupported',
+    ...(targets.length === 0 ? { previewState: 'done' as const } : {}),
   });
   if (targets.length > 0)
     void probeJob(id, { blob: first.file, mime: first.mime, name: first.file.name });
@@ -367,7 +376,7 @@ export async function runJob(id: string): Promise<void> {
         result: {
           blob,
           mime,
-          name: renameForMime(job.file.name, mime),
+          name: outputFileName(job.file.name, job.outputName, mime),
           warnings,
           ...(dimensions ? { dimensions } : {}),
           ...(duration !== undefined ? { duration } : {}),
@@ -406,6 +415,15 @@ export function cancelJob(id: string): void {
 
 export async function runAll(): Promise<void> {
   const runnable = useJobs.getState().jobs.filter((job) => job.status === 'ready');
+  await Promise.all(runnable.map((job) => runJob(job.id)));
+}
+
+/** Converts the given jobs, skipping any that are not ready (the ticked rows of the list). */
+export async function runJobs(ids: readonly string[]): Promise<void> {
+  const chosen = new Set(ids);
+  const runnable = useJobs
+    .getState()
+    .jobs.filter((job) => chosen.has(job.id) && job.status === 'ready');
   await Promise.all(runnable.map((job) => runJob(job.id)));
 }
 

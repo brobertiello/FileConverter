@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readImageMetadata } from '../../src/handlers/image/shared/metadata';
+import { choose, inspect, optionText, row } from './ui';
 
 const fixture = (name: string) =>
   isAbsolute(name) ? name : fileURLToPath(new URL(`../../fixtures/video/${name}`, import.meta.url));
@@ -28,23 +29,21 @@ async function convert(
   page: Page,
   name: string,
   target: string,
-  configure?: (card: Locator) => Promise<void>,
+  configure?: (inspector: Locator) => Promise<void>,
   index = 0
 ): Promise<Converted> {
   await page.getByTestId('file-input').setInputFiles(fixture(name));
-  const card = page.getByTestId('job-card').nth(index);
+  const card = row(page, index);
   await expect(card).toHaveAttribute('data-status', 'ready');
-  await card.getByTestId('target-select').selectOption(target);
-  if (configure) {
-    await card.getByTestId('options-toggle').click();
-    await configure(card);
-  }
-  await card.getByTestId('convert-button').click();
+  await choose(card.getByTestId('target-select'), target);
+  const inspector = await inspect(page, card);
+  if (configure) await configure(inspector);
+  await inspector.getByTestId('convert-button').click();
   await expect(card).toHaveAttribute('data-status', 'done', { timeout: 120_000 });
   const href = (await card.getByTestId('download-link').getAttribute('href')) ?? '';
   expect(href).toMatch(/^blob:/);
   const handler = (await card.getAttribute('data-handler')) ?? '';
-  const warnings = await card.getByTestId('result-warning').allTextContents();
+  const warnings = await inspector.getByTestId('result-warning').allTextContents();
   const text = async (id: string) =>
     (await card.getByTestId(id).count())
       ? ((await card.getByTestId(id).textContent())?.replace(/^\s*·\s*/, '').trim() ?? null)
@@ -114,6 +113,32 @@ test.describe('video conversions', () => {
     }
   });
 
+  test('shows a poster frame, a player and the engine behind each target before converting', async ({
+    page,
+  }) => {
+    await page.getByTestId('file-input').setInputFiles(fixture('clip-rotated.mov'));
+    const card = row(page);
+    await expect(card).toHaveAttribute('data-status', 'ready');
+    await expect(card.getByTestId('thumb')).toHaveAttribute('data-kind', 'frame');
+    const select = card.getByTestId('target-select');
+    expect(await optionText(select, 'video/mp4')).toBe('MP4 · stream copy');
+    expect(await optionText(select, 'video/webm')).toBe('WebM · browser codecs');
+    await expect(card).toHaveAttribute('data-engine', 'remux');
+    const inspector = await inspect(page, card);
+    await expect(inspector.getByTestId('source-preview')).toHaveAttribute('data-kind', 'video');
+    await expect(inspector.getByTestId('source-preview')).toHaveAttribute('poster', /^blob:/);
+    await expect(inspector.getByTestId('plan-line')).toHaveAttribute('data-engine', 'remux');
+    await expect(inspector.getByTestId('plan-line')).toContainText('no re-encoding');
+    // Asking for a re-encode moves the plan to the browser's codecs, in the row and the panel.
+    await inspector.getByTestId('reencode-toggle').check();
+    await expect(inspector.getByTestId('plan-line')).toHaveAttribute('data-engine', 'native');
+    await expect(card).toHaveAttribute('data-engine', 'native');
+    // Turning the picture into a GIF is a drawn conversion, with its caps said up front.
+    await choose(select, 'image/gif');
+    await expect(inspector.getByTestId('plan-line')).toHaveAttribute('data-mode', 'draw');
+    await expect(inspector.getByTestId('plan-line')).toContainText('redrawn as a GIF');
+  });
+
   test('MP4 → MKV and MKV → MP4 are remuxes; extra audio tracks survive', async ({ page }) => {
     const mkv = await convert(page, 'clip-h264.mp4', 'video/x-matroska');
     expect(mkv.handler).toBe('mediabunny-remux');
@@ -139,7 +164,7 @@ test.describe('video conversions', () => {
   test('WebM → MP4 re-encodes into a codec MP4 can hold and explains why', async ({ page }) => {
     const out = await convert(page, 'clip-vp9.webm', 'video/mp4', async (card) => {
       // AV1 is encodable in every Chromium build; H.264 depends on the platform.
-      await card.getByTestId('video-codec').selectOption('av1');
+      await choose(card.getByTestId('video-codec'), 'av1');
     });
     expect(out.handler).toBe('mediabunny-transcode');
     const facts = await out.media();
@@ -166,7 +191,7 @@ test.describe('video conversions', () => {
     test.skip(!(await canDecodeH264(page)), 'needs an H.264 decoder and encoder');
     const out = await convert(page, 'clip-rotated.mov', 'video/mp4', async (card) => {
       await card.getByTestId('reencode-toggle').check();
-      await card.getByTestId('resize-mode').selectOption('fit');
+      await choose(card.getByTestId('resize-mode'), 'fit');
       await card.getByLabel('Max width').fill('120');
       await card.getByLabel('Max height').fill('4000');
     });
@@ -192,7 +217,7 @@ test.describe('video conversions', () => {
 
   test('GIF → WebM keeps the frame timing and repeats the animation', async ({ page }) => {
     const out = await convert(page, imageFixture('animated.gif'), 'video/webm', async (card) => {
-      await card.getByTestId('repeat-select').selectOption('x3');
+      await choose(card.getByTestId('repeat-select'), 'x3');
       await expect(card.getByTestId('prop-animation')).toHaveAttribute('data-after', 'changed');
       await expect(card.getByTestId('prop-animation')).toContainText('plays 3 times');
     });
@@ -227,7 +252,7 @@ test.describe('video conversions', () => {
       'clip-vp9.webm',
       'image/jpeg',
       async (card) => {
-        await card.getByTestId('frame-mode').selectOption('sheet');
+        await choose(card.getByTestId('frame-mode'), 'sheet');
         await card.getByTestId('sheet-count').fill('6');
         await card.getByTestId('sheet-columns').fill('3');
         await card.getByTestId('sheet-thumb').fill('160');

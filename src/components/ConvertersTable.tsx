@@ -24,7 +24,7 @@ const ENGINE: Record<HandlerStrategy, { short: string; long: string; dot: string
     },
   };
 
-const COLUMNS: Array<{ category: HandlerManifest['category']; title: string; icon: GlyphName }> = [
+const GROUPS: Array<{ category: HandlerManifest['category']; title: string; icon: GlyphName }> = [
   { category: 'image', title: 'Images', icon: 'thumbnail' },
   { category: 'audio', title: 'Audio', icon: 'audio' },
   { category: 'video', title: 'Video', icon: 'video' },
@@ -60,7 +60,7 @@ const names = (mimes: readonly MimeType[]) =>
 function ConverterCard({ manifest: m }: { manifest: HandlerManifest }) {
   const id = useId();
   const card = useRef<HTMLLIElement>(null);
-  const popover = usePopover(320, 140, 'start');
+  const popover = usePopover(300, 140, 'start');
   const engine = ENGINE[m.strategy];
   const show = () => {
     if (card.current) popover.show(card.current);
@@ -71,26 +71,26 @@ function ConverterCard({ manifest: m }: { manifest: HandlerManifest }) {
       tabIndex={0}
       data-id={m.id}
       aria-describedby={id}
-      className="card flex items-center gap-2.5 px-3 py-2 outline-none transition hover:border-slate-600 focus-visible:ring-2 focus-visible:ring-sky-300"
+      className="flex items-center gap-2.5 rounded-[10px] border border-line bg-well px-2.5 py-1.5 outline-none transition hover:border-slate-600 focus-visible:ring-2 focus-visible:ring-sky-300"
       onMouseEnter={show}
       onMouseLeave={popover.hide}
       onFocus={show}
       onBlur={popover.hide}
     >
       <span
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-800/80"
+        className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-slate-800/80"
         aria-hidden="true"
       >
-        <PropertyGlyph icon={ICONS[m.id] ?? 'route'} className="size-4" toned />
+        <PropertyGlyph icon={ICONS[m.id] ?? 'route'} className="size-3.5" toned />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <span className="truncate text-sm leading-tight font-medium text-white">{m.label}</span>
+          <span className="truncate text-xs leading-tight font-semibold text-white">{m.label}</span>
           <span className={`ml-auto shrink-0 text-[0.6rem] font-semibold uppercase ${engine.text}`}>
             {engine.short}
           </span>
         </div>
-        <p className="flex flex-wrap items-center gap-x-2 text-[0.7rem] leading-tight text-slate-500">
+        <p className="flex flex-wrap items-center gap-x-2 text-[0.68rem] leading-tight text-slate-500">
           <span>
             {m.inputs.length} in · {m.outputs.length} out
           </span>
@@ -121,24 +121,21 @@ function ConverterCard({ manifest: m }: { manifest: HandlerManifest }) {
   );
 }
 
-/**
- * The handler registry as three columns, one per media type, so the whole tab fits without
- * scrolling. Hover or focus a card for the formats it reads and writes.
- */
+/** The handler registry, grouped by media type. Hover or focus a card for its formats. */
 export function ConvertersTable() {
   const all = registry.all();
   return (
-    <div className="grid gap-3 sm:grid-cols-3" data-testid="converters-grid">
-      {COLUMNS.map((column) => {
-        const handlers = all.filter((m) => m.category === column.category);
+    <div className="flex flex-col gap-3 pt-3" data-testid="converters-grid">
+      {GROUPS.map((group) => {
+        const handlers = all.filter((m) => m.category === group.category);
         return (
-          <section key={column.category} className="flex flex-col gap-2">
-            <p className="section-label inline-flex items-center gap-1.5">
-              <PropertyGlyph icon={column.icon} className="size-3.5" toned />
-              {column.title}
+          <section key={group.category} className="flex flex-col gap-1.5">
+            <p className="section-label inline-flex items-center gap-1.5 text-[0.62rem]">
+              <PropertyGlyph icon={group.icon} className="size-3.5" toned />
+              {group.title}
               <span className="font-normal text-slate-600">{handlers.length}</span>
             </p>
-            <ul className="flex flex-col gap-1.5">
+            <ul className="flex flex-col gap-1">
               {handlers.map((m) => (
                 <ConverterCard key={m.id} manifest={m} />
               ))}
