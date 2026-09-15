@@ -1,0 +1,1 @@
+Not a picture, a sound or a clip: the app should say it cannot convert this file.

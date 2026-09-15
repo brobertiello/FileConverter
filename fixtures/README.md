@@ -2,7 +2,8 @@
 
 One small sample per format, plus the awkward cases the handoff (§11) calls out. Unit tests read
 these from disk; Playwright tests upload them through the real file input. Keep each file as small
-as the case allows, and never add anything with personal data (strip GPS and faces).
+as the case allows, and never add anything with personal data (strip GPS and faces). For trying
+the app by hand, use the bigger and more varied pack in `samples/` instead (`npm run samples`).
 
 ## Generated (`npm run fixtures`)
 

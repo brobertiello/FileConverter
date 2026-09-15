@@ -21,7 +21,8 @@
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run typecheck && npm run test",
     "fixtures": "playwright test --config playwright.fixtures.config.ts",
-    "bench": "playwright test --config playwright.bench.config.ts"
+    "bench": "playwright test --config playwright.bench.config.ts",
+    "samples": "playwright test --config playwright.samples.config.ts"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",

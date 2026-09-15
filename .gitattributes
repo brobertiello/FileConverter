@@ -17,3 +17,13 @@
 *.webm binary
 *.mkv binary
 *.wasm binary
+*.tif binary
+*.tiff binary
+*.bmp binary
+*.ico binary
+*.m4a binary
+*.aiff binary
+*.aif binary
+*.opus binary
+*.ogg binary
+*.avi binary

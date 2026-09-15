@@ -12,3 +12,4 @@ docs
 deploy
 *.md
 .env*
+samples
